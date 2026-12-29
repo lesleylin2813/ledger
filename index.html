@@ -39,6 +39,7 @@ button{cursor:pointer;width:auto}
 section,form{border-radius:20px;border:1px solid var(--line)}
 input,select,button{border-radius:14px}
 details .row button{flex:none;white-space:nowrap}
+.acctRow{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px}
 </style>
 </head>
 <body>
@@ -50,8 +51,21 @@ details .row button{flex:none;white-space:nowrap}
   <small id="loginMsg">第一次登录需要联网。</small>
 </form>
 <main hidden>
+<section id="acctPage" hidden>
+  <button type="button" id="back">‹ 返回</button>
+  <h2 id="acctTitle" style="margin:12px 0 0"></h2>
+  <div class="big" id="acctBal"></div>
+  <details id="acctSettings"><summary>⚙️ 账户设置</summary>
+    <select id="balAcct" hidden></select>
+    <small>重命名</small><div class="row"><input id="renameTo" placeholder="新名称" maxlength="20"><button type="button" id="renameBtn">保存</button></div>
+    <small>校对余额（信用卡欠款填负数）</small><div class="row"><input id="realBal" type="number" step="0.01" inputmode="decimal" placeholder="现在实际余额"><button type="button" id="setBal">保存</button></div>
+    <div class="row"><button type="button" id="moveUp">↑ 往前排</button><button type="button" id="moveDown">↓ 往后排</button></div>
+    <button type="button" id="delAcct">移除这个账户</button>
+  </details>
+  <small id="acctMsg"></small>
+</section>
 <section>
-  <select id="acctFilter" aria-label="查看账户" style="margin-bottom:8px"></select>
+  <select id="acctFilter" hidden></select>
   <div class="row"><button type="button" data-v="d" aria-pressed="false">按日</button><button type="button" data-v="w" aria-pressed="false">按周</button><button type="button" data-v="m" aria-pressed="true">按月</button><button type="button" data-v="y" aria-pressed="false">按财年</button></div>
   <input type="month" id="month" aria-label="月份">
   <select id="fy" aria-label="财政年度" hidden></select>
@@ -70,12 +84,8 @@ details .row button{flex:none;white-space:nowrap}
   <small id="status">正在读取…</small>
 </form>
 <section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><select id="csvAcct" aria-label="账单属于哪个账户" style="margin-bottom:8px"></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button></section>
-<section><strong>我的账户</strong><div id="acctList"></div>
-<details><summary>添加、重命名、移除账户和校对余额</summary>
-<div class="row"><input id="newAcct" placeholder="新账户名，如 CBA 储蓄" maxlength="20"><button type="button" id="addAcct">添加</button></div>
-<div class="row"><select id="balAcct" aria-label="要校对的账户"></select><input id="realBal" type="number" step="0.01" inputmode="decimal" placeholder="现在实际余额"><button type="button" id="setBal">保存</button></div>
-<div class="row"><input id="renameTo" placeholder="所选账户的新名称" maxlength="20"><button type="button" id="renameBtn">重命名</button></div>
-<small>信用卡有欠款就填负数，如 -500。</small> <button type="button" id="delAcct">移除所选账户</button><small id="acctMsg"></small></details></section>
+<section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
+<div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
 <section id="stats"></section>
 <section id="months" hidden></section>
@@ -220,42 +230,52 @@ function move(n,step){const names=acctNames(),k=names.indexOf(n),j=k+step;if(j<0
   accounts=[...names.map(x=>accounts.find(a=>a.name===x)||{name:x,open:null}),...accounts.filter(a=>a.hidden)];saveAccounts();render()}
 const netOf=n=>items.reduce((t,i)=>{if(i.to===n)t+=i.cents;if(i.acct===n)t+=i.type==="in"?i.cents:-i.cents;return t},0);
 function fill(sel,pairs){const old=sel.value;sel.replaceChildren(...pairs.map(([v,t])=>{const o=el("option",t);o.value=v;return o}));if(pairs.some(x=>x[0]===old))sel.value=old}
+let openAcct="";
+function showAcct(n){openAcct=n;if(n&&n!=="__none")$("acct").value=n;
+  $("acctMsg").textContent="";$("renameTo").value="";$("realBal").value="";$("acctSettings").open=false;
+  delete $("delAcct").dataset.n;$("delAcct").textContent="移除这个账户";render();scrollTo(0,0)}
 function accountsUI(){
   const names=acctNames(),pairs=names.map(n=>[n,"💳 "+n]),loose=items.some(i=>!i.acct);
-  fill($("acctFilter"),[["","全部账户"],...pairs,...(loose?[["__none","未指定账户"]]:[])]);
+  if(openAcct&&!(openAcct==="__none"?loose:names.includes(openAcct)))openAcct="";
+  fill($("acctFilter"),[["","全部账户"],...pairs,...(loose?[["__none","未指定账户"]]:[])]);$("acctFilter").value=openAcct;
   fill($("acct"),pairs);fill($("toAcct"),pairs.map(([v,t])=>[v,"转到 "+t]));fill($("csvAcct"),pairs);fill($("balAcct"),pairs);
-  const list=$("acctList");list.replaceChildren();
-  const mon=today.slice(0,7);let total=0,known=0;
-  names.forEach(n=>{const a=accounts.find(x=>x.name===n),has=a&&a.open!=null,bal=has?a.open+netOf(n):0;if(has){total+=bal;known++}
-    let inc=0,out=0;items.forEach(i=>{if(i.acct===n&&i.date.startsWith(mon)){if(i.type==="in")inc+=i.cents;else if(i.type==="out")out+=i.cents}});
-    const r=el("div",null,"item"),d=el("div");d.append(el("div","💳 "+n),el("small",`本月 收 ${money(inc)} · 支 ${money(out)}`));
-    const see=el("button","查看");see.type="button";see.onclick=()=>{$("acctFilter").value=n;render();scrollTo({top:0,behavior:"smooth"})};
-    const arrows=el("span");[["↑",-1,"上移"],["↓",1,"下移"]].forEach(([t,step,label])=>{const b=el("button",t);b.type="button";b.setAttribute("aria-label",label+" "+n);b.style.padding="4px 9px";b.onclick=()=>move(n,step);arrows.append(b)});
-    r.append(arrows,d,el("strong",has?money(bal):"余额未设",has&&bal<0?"out":""),see);list.append(r)});
-  if(known)list.append(el("div",`已设余额的 ${known} 个账户合计 ${money(total)}`));
+  const real=openAcct&&openAcct!=="__none";
+  if(real){$("balAcct").value=openAcct;$("csvAcct").value=openAcct}
+  $("acctPage").hidden=!openAcct;$("acctSection").hidden=$("budget").hidden=!!openAcct;$("csvAcct").hidden=!!openAcct;$("acctSettings").hidden=!real;
+  const balOf=n=>{const a=accounts.find(x=>x.name===n);return a&&a.open!=null?a.open+netOf(n):null};
+  if(openAcct){const bal=real?balOf(openAcct):null;$("acctTitle").textContent=real?"💳 "+openAcct:"未指定账户";
+    $("acctBal").textContent=!real?"":bal==null?"余额未设":money(bal);$("acctBal").classList.toggle("out",bal<0);
+    $("moveUp").disabled=names.indexOf(openAcct)===0;$("moveDown").disabled=names.indexOf(openAcct)===names.length-1}
+  const list=$("acctList");list.replaceChildren();let total=0,known=0;
+  const row=(key,label,right,neg)=>{const r=el("button");r.type="button";r.className="item acctRow";
+    r.append(el("div",label),el("strong",right,neg?"out":""),el("span","›"));r.onclick=()=>showAcct(key);list.append(r)};
+  names.forEach(n=>{const bal=balOf(n);if(bal!=null){total+=bal;known++}row(n,"💳 "+n,bal==null?"余额未设":money(bal),bal<0)});
+  if(loose)row("__none","未指定账户","",false);
+  if(known>1)list.append(el("div",`合计 ${money(total)}`));
 }
-$("acctFilter").onchange=()=>{const f=$("acctFilter").value;if(f&&f!=="__none")$("acct").value=f;render()};
+$("back").onclick=()=>showAcct("");
+$("moveUp").onclick=()=>move(openAcct,-1);
+$("moveDown").onclick=()=>move(openAcct,1);
 $("addAcct").onclick=()=>{const n=$("newAcct").value.trim();if(!n||n==="__none")return;
-  if(acctNames().includes(n)){$("acctMsg").textContent="已经有这个账户了。";return}
-  const old=accounts.find(a=>a.name===n);if(old)delete old.hidden;else accounts.push({name:n,open:null});saveAccounts();$("newAcct").value="";$("acctMsg").textContent="已添加 "+n;render()};
+  if(acctNames().includes(n)){$("addMsg").textContent="已经有这个账户了。";return}
+  const old=accounts.find(a=>a.name===n);if(old)delete old.hidden;else accounts.push({name:n,open:null});saveAccounts();$("newAcct").value="";$("addMsg").textContent="已添加 "+n;render()};
 $("setBal").onclick=()=>{const n=$("balAcct").value,v=Math.round(parseFloat($("realBal").value)*100);if(!n||!Number.isFinite(v))return;
   let a=accounts.find(x=>x.name===n);if(!a)accounts.push(a={name:n,open:null});a.open=v-netOf(n);saveAccounts();$("realBal").value="";$("acctMsg").textContent="余额已保存。";render()};
 $("delAcct").onclick=()=>{const n=$("balAcct").value,btn=$("delAcct");if(!n)return;
   if(btn.dataset.n!==n){btn.dataset.n=n;btn.textContent="确认移除 "+n;return}
-  delete btn.dataset.n;btn.textContent="移除所选账户";
+  delete btn.dataset.n;btn.textContent="移除这个账户";
   const used=items.some(i=>i.acct===n||i.to===n),a=accounts.find(x=>x.name===n);
   if(used){if(a)a.hidden=true;else accounts.push({name:n,open:null,hidden:true})}else accounts=accounts.filter(x=>x.name!==n);
-  saveAccounts();$("acctMsg").textContent="已移除 "+n+(used?"，原有记录仍保留。":"");render()};
-$("balAcct").onchange=()=>{delete $("delAcct").dataset.n;$("delAcct").textContent="移除所选账户"};
+  openAcct="";saveAccounts();$("addMsg").textContent="已移除 "+n+(used?"，原有记录仍保留。":"");render()};
 $("renameBtn").onclick=async()=>{const old=$("balAcct").value,n=$("renameTo").value.trim(),msg=$("acctMsg");
   if(!old||!n||n===old||n==="__none")return;
   if(acctNames().includes(n)||accounts.some(a=>a.name===n)||items.some(i=>i.acct===n||i.to===n)){msg.textContent="这个名称已经用过了。";return}
   const hit=items.filter(i=>i.acct===old||i.to===old),order=acctNames();
   accounts=[...order.map(x=>{const a=accounts.find(v=>v.name===x)||{name:x,open:null};return x===old?{...a,name:n}:a}),...accounts.filter(a=>a.hidden)];
-  saveAccounts();
+  openAcct=n;saveAccounts();
   try{for(const {id,...x} of hit)await store.add(id,{...x,...(x.acct===old?{acct:n}:{}),...(x.to===old?{to:n}:{})})}
   catch(e){msg.textContent="部分记录没有改成功，请刷新后检查。";return}
-  render();$("balAcct").value=n;
+  render();$("balAcct").value=n;$("acct").value=n;
   $("renameTo").value="";msg.textContent=`已把 ${old} 改名为 ${n}。`};
 function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
 for(let i=0;i<t.length;i++){const c=t[i];
