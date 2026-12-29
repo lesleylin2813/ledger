@@ -80,6 +80,8 @@ input[type=month][hidden]{display:none}
 input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
 /* 关掉双击放大；双指缩放仍可用 */
 *{touch-action:manipulation}
+.pick{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:8px}
+.chips.menu{flex-direction:column;flex-wrap:nowrap;gap:4px;border:1px solid var(--line);border-radius:14px;padding:6px}.chips.menu button{width:100%;justify-content:flex-start;border-color:transparent}.chips.menu[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -119,8 +121,8 @@ input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
 </section>
 <form id="form" data-pg="add">
   <div class="row"><button type="button" data-t="out" aria-pressed="true">💸 支出</button><button type="button" data-t="in" aria-pressed="false">💰 收入</button><button type="button" data-t="tr" aria-pressed="false">🔁 转账</button></div>
-  <small id="fromLabel" hidden>从</small><div id="acctChips" class="chips" role="group" aria-label="账户"></div><select id="acct" hidden></select>
-  <div id="toBox" hidden><small>转到</small><div id="toChips" class="chips" role="group" aria-label="转入账户"></div></div><select id="toAcct" hidden></select>
+  <small id="fromLabel" hidden>从</small><button type="button" class="pick" id="acctPick"></button><div id="acctChips" class="chips menu" role="group" aria-label="账户" hidden></div><select id="acct" hidden></select>
+  <div id="toBox" hidden><small>转到</small><button type="button" class="pick" id="toAcctPick"></button><div id="toChips" class="chips menu" role="group" aria-label="转入账户" hidden></div></div><select id="toAcct" hidden></select>
   <div class="cats" id="cats" role="group" aria-label="分类"></div><input type="hidden" id="cat">
   <div id="catBox"><button type="button" id="catManage" style="margin-bottom:8px;font-size:.85rem">✏️ 管理类目</button>
   <div id="catPanel" hidden><div id="catList"></div>
@@ -354,7 +356,12 @@ function setIcon(v){let a=accounts.find(x=>x.name===openAcct);
   a.icon=v;saveAccounts();render()}
 function chips(box,sel,after){$(box).replaceChildren(...acctNames().map(n=>{const b=el("button");b.type="button";b.setAttribute("aria-pressed",$(sel).value===n);b.append(iconEl(iconOf(n)),n);
   b.onclick=()=>{if($(sel).value===n)return;$(sel).value=n;if(after)after();chips(box,sel,after)};return b}))}
-function drawChips(){chips("acctChips","acct");chips("toChips","toAcct")}
+let openMenu="";
+/* 带账户图标的下拉菜单：系统下拉框放不了图标 */
+const MENUS=[["acct","acctChips","账户"],["toAcct","toChips","转入账户"]];
+function drawMenus(){for(const [sel,box,label] of MENUS){const n=$(sel).value,p=$(sel+"Pick"),open=openMenu===sel,arrow=el("span",open?"▴":"▾");arrow.style.marginLeft="auto";
+  p.replaceChildren(...(n?[iconEl(iconOf(n)),el("span",n)]:[el("span","选择账户")]),arrow);p.setAttribute("aria-label",label+" "+n+"，点这里换账户");p.setAttribute("aria-expanded",open);$(box).hidden=!open}}
+function drawChips(){chips("acctChips","acct");chips("toChips","toAcct");drawMenus()}
 let dragging=false;
 /* 拖动排序：移动其它行、让被拖的行留在原节点上，手指跟踪不会中断 */
 function startDrag(e,row){
@@ -482,6 +489,8 @@ let z=5381;for(const c of k)z=(z*33+c.charCodeAt(0))>>>0;
 out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:hit?hit[0]:"其他"})}
 return {out,skipped,waiting}}
 let pending=[];
+for(const [sel,box] of MENUS){$(sel+"Pick").onclick=()=>{openMenu=openMenu===sel?"":sel;drawMenus()};
+  $(box).onclick=e=>{if(e.target.closest("button")){openMenu="";drawMenus()}}}
 $("csvBtn").onclick=()=>$("csv").click();
 $("csv").onchange=async e=>{
   const f=e.target.files[0];if(!f||!store)return;
