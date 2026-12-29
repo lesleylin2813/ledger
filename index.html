@@ -87,6 +87,11 @@ input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
 .cal button b{font-size:.85rem}.cal button.now{border:2px solid var(--accent)}
 .cal button[aria-pressed="true"]{background:var(--bg);color:var(--ink);border-color:var(--accent)}
 #cal .line span:first-child{min-width:0;overflow-wrap:anywhere}
+.seg{display:flex;gap:4px}.seg button{padding:4px 14px;font-size:.85rem}
+.sub{font-weight:700;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.chart{display:block;width:100%;height:auto;margin-top:6px}.chart text{font-size:12px;fill:var(--ink)}.chart text.mute{font-size:10px;fill:var(--mute)}.chart text.sum{font-size:15px;font-weight:700}
+.rank{display:flex;gap:10px;align-items:center;margin-top:10px}.rank>div{flex:1;min-width:0}.rank .bar{margin:3px 0}
+.ri{flex:none;width:40px;height:40px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:1.3rem}
 </style>
 </head>
 <body>
@@ -258,6 +263,61 @@ function drawCal(list){
     if(!mine.length)box.append(el("small","这一天没有记录。"));
     for(const i of mine){const r=el("div",null,"line");r.append(el("span",(i.type==="tr"?`🔁 ${i.acct} → ${i.to}`:tag(i.cat))+(i.note?" "+i.note:"")),el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));box.append(r)}}
 }
+let statType="out";
+const COLORS=["#e8677f","#f2bd45","#55ab88","#8499e0","#86cfb4","#d9705f","#ec9a6e","#a28dd6","#c3bab5"];
+const svg=(tag,a={},text)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const k in a)e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;return e};
+/* 统计：走势折线、占比环形图、类目排行（含和上一期比较） */
+function drawStats(list){
+  const s=$("stats"),t=statType,word=t==="out"?"支出":"收入",cur=Number($("fy").value),ym=$("month").value;
+  const head=el("div",null,"line");head.style.alignItems="center";head.append(el("strong",word+"统计"));
+  const sw=el("div",null,"seg");for(const [k,n] of [["out","支出"],["in","收入"]]){const b=el("button",n);b.type="button";b.setAttribute("aria-pressed",k===t);b.onclick=()=>{statType=k;drawStats(list)};sw.append(b)}
+  head.append(sw);s.replaceChildren(head);
+  const mine=list.filter(i=>i.type===t),total=mine.reduce((a,i)=>a+i.cents,0);
+  /* 上一期 */
+  let prevHit,prevName;
+  if(view==="y"){prevName="上财年";prevHit=i=>fyOf(i.date)===cur-1}
+  else if(view==="w"){const from=addDays(weekStart,-7),to=addDays(weekStart,-1);prevName="上周";prevHit=i=>i.date>=from&&i.date<=to}
+  else if(view==="d"){const p=addDays(day,-1);prevName="前一天";prevHit=i=>i.date===p}
+  else{const [y,m]=ym.split("-").map(Number),p=m===1?`${y-1}-12`:`${y}-${pad(m-1)}`;prevName="上月";prevHit=i=>i.date.startsWith(p)}
+  const before={};for(const i of items.filter(inAcct))if(i.type===t&&prevHit(i))before[i.cat]=(before[i.cat]||0)+i.cents;
+  if(!total){s.append(el("div",`这段时间还没有${word}。`));return}
+  /* 走势 */
+  let keys=[],names=[];
+  if(view==="m"){const [y,m]=ym.split("-").map(Number);for(let n=1;n<=new Date(y,m,0).getDate();n++){keys.push(`${ym}-${pad(n)}`);names.push(n===1||n%5===0?String(n):"")}}
+  else if(view==="w")for(let k=0;k<7;k++){keys.push(addDays(weekStart,k));names.push("周"+"一二三四五六日"[k])}
+  else if(view==="y")for(let k=0;k<12;k++){const mon=(k+6)%12+1;keys.push(`${mon>6?cur:cur+1}-${pad(mon)}`);names.push(mon+"月")}
+  if(keys.length){
+    const vals=keys.map(k=>mine.reduce((a,i)=>a+(i.date.startsWith(k)?i.cents:0),0)),max=Math.max(...vals,1),x=k=>12+k*316/(keys.length-1),y=v=>92-v/max*72;
+    const g=svg("svg",{viewBox:"0 0 340 112",class:"chart",role:"img","aria-label":word+"走势，最高 "+money(max)});
+    g.append(svg("line",{x1:8,x2:332,y1:92,y2:92,stroke:"var(--line)"}),svg("text",{x:8,y:12,class:"mute"},"最高 "+money(max)));
+    g.append(svg("polyline",{points:vals.map((v,k)=>x(k)+","+y(v)).join(" "),fill:"none",stroke:t==="out"?"var(--out)":"var(--in)","stroke-width":2,"stroke-linejoin":"round"}));
+    vals.forEach((v,k)=>g.append(svg("circle",{cx:x(k),cy:y(v),r:v?3:2,fill:"var(--card)",stroke:v?(t==="out"?"var(--out)":"var(--in)"):"var(--mute)","stroke-width":1.5})));
+    names.forEach((n,k)=>{if(n)g.append(svg("text",{x:x(k),y:107,class:"mute","text-anchor":"middle"},n))});
+    s.append(el("div",word+"走势","sub"),g);
+  }
+  /* 占比 */
+  const by={},count={};for(const i of mine){by[i.cat]=(by[i.cat]||0)+i.cents;count[i.cat]=(count[i.cat]||0)+1}
+  const rank=Object.entries(by).sort((a,b)=>b[1]-a[1]),pct=v=>{const p=v/total*100;return p<1?"<1%":Math.round(p)+"%"};
+  const R=62,C=2*Math.PI*R,ring=svg("svg",{viewBox:"0 0 340 200",class:"chart",role:"img","aria-label":word+"占比"});
+  let at=0;const labels=[];
+  rank.forEach(([c,v],k)=>{const len=v/total*C,color=COLORS[Math.min(k,COLORS.length-1)];
+    ring.append(svg("circle",{cx:170,cy:100,r:R,fill:"none",stroke:color,"stroke-width":30,"stroke-dasharray":`${Math.max(len-(rank.length>1?1.5:0),.5)} ${C}`,"stroke-dashoffset":-at,transform:"rotate(-90 170 100)"}));
+    const a=(at+len/2)/C*2*Math.PI-Math.PI/2;if(k<4&&v/total>=.04)labels.push({c,v,color,a,right:Math.cos(a)>=0,y:100+Math.sin(a)*92});at+=len});
+  for(const right of [true,false]){let last=4;
+    for(const l of labels.filter(l=>l.right===right).sort((a,b)=>a.y-b.y)){l.y=Math.max(Math.min(l.y,192),last+22);last=l.y;
+      const px=170+Math.cos(l.a)*(R+15),py=100+Math.sin(l.a)*(R+15),end=right?336:4,elbow=right?252:88;
+      ring.append(svg("polyline",{points:`${px},${py} ${elbow},${l.y} ${end},${l.y}`,fill:"none",stroke:l.color,"stroke-width":1.5}),
+        svg("text",{x:end,y:l.y-5,"text-anchor":right?"end":"start"},`${l.c} ${pct(l.v)}`))}}
+  ring.append(svg("text",{x:170,y:95,"text-anchor":"middle",class:"mute"},"总"+word),svg("text",{x:170,y:114,"text-anchor":"middle",class:"sum"},money(total)));
+  s.append(el("div",word+"占比","sub"),ring,el("div",word+"类目排行","sub"));
+  rank.forEach(([c,v],k)=>{
+    const row=el("div",null,"rank"),icon=el("span",ICON[c]||"✨","ri"),body=el("div"),top=el("div",null,"line"),low=el("div",null,"line");
+    const diff=v-(before[c]||0),good=t==="out"?diff<0:diff>0;
+    top.append(el("span",`${c} ${pct(v)}`),el("small",diff?`比${prevName} ${diff>0?"+":"-"}${money(Math.abs(diff))}`:`和${prevName}一样`,diff?(good?"in":"out"):""));
+    const bar=el("div",null,"bar");bar.style.width=v/rank[0][1]*100+"%";bar.style.background=COLORS[Math.min(k,COLORS.length-1)];
+    low.append(el("small",`共${word} ${money(v)}`),el("small",`${count[c]} 笔`));
+    body.append(top,bar,low);row.append(icon,body);s.append(row)});
+}
 function render(){
   const yr=view==="y",wk=view==="w",dy=view==="d",word=dy?"这一天":yr?"本财年":wk?"这一周":"本月",weekEnd=addDays(weekStart,6);
   extras();
@@ -275,11 +335,7 @@ function render(){
   m.forEach(i=>{if(i.type==="in")inc+=i.cents;else if(i.type==="out"){exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
   $("bal").textContent=money(inc-exp);$("inc").textContent="收入 "+money(inc);$("exp").textContent="支出 "+money(exp);
   drawCal(m);
-  const s=$("stats");s.replaceChildren(el("strong","支出分类"));
-  Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
-    const h=el("div",null,"line");h.append(el("span",tag(c)),el("span",`${money(v)}（${Math.round(v/exp*100)}%）`));
-    const bar=el("div",null,"bar");bar.style.width=v/exp*100+"%";s.append(h,bar)});
-  if(!exp)s.append(el("div",word+"还没有支出。"));
+  drawStats(m);
   const t=$("months");t.hidden=!yr&&!wk;t.replaceChildren(el("strong",yr?"每月收支":"每天收支"));
   if(wk)for(let k=0;k<7;k++){
     const key=addDays(weekStart,k);let a=0,b=0;
