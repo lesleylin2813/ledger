@@ -100,7 +100,7 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
   </details>
   <small id="acctMsg"></small>
 </section>
-<section id="impSection" data-pg="inacct" hidden><div class="row"><button type="button" id="csvBtn">📄 导入这个账户的账单（CSV）</button></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg"></small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section id="impSection" data-pg="inacct" hidden><div class="row"><button type="button" id="csvBtn">📄 导入这个账户的账单（CSV）</button></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg"></small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg"></small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 <section id="sum" data-pg="add list inacct">
   <select id="acctFilter" hidden></select>
   <div class="row"><button type="button" data-v="d" aria-pressed="false">Day</button><button type="button" data-v="w" aria-pressed="false">Week</button><button type="button" data-v="m" aria-pressed="true">Month</button><button type="button" data-v="y" aria-pressed="false">FY</button></div>
@@ -330,7 +330,7 @@ const netOf=n=>items.reduce((t,i)=>{if(i.to===n)t+=i.cents;if(i.acct===n)t+=i.ty
 function fill(sel,pairs){const old=sel.value;sel.replaceChildren(...pairs.map(([v,t])=>{const o=el("option",t);o.value=v;return o}));if(pairs.some(x=>x[0]===old))sel.value=old}
 let openAcct="";
 /* 换账户时丢掉没确认的导入，避免记到别的账户 */
-function resetImport(){pending=[];$("csvOk").hidden=true;$("csvMsg").textContent="";shotRun++;clearShots();$("shotMsg").textContent="图片只在本机识别，不上传。";}
+function resetImport(){pending=[];$("csvOk").hidden=true;$("csvMsg").textContent="";shotRun++;clearShots();$("shotMsg").textContent="";}
 function showAcct(n){if(n!==openAcct)resetImport();openAcct=n;if(n&&n!=="__none")$("acct").value=n;
   $("acctMsg").textContent="";$("renameTo").value="";$("realBal").value="";$("acctSettings").open=false;
   delete $("delAcct").dataset.n;$("delAcct").textContent="移除这个账户";render();scrollTo(0,0)}
