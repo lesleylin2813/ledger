@@ -86,6 +86,10 @@ details .row button{flex:none;white-space:nowrap}
   <small id="fromLabel" hidden>从</small><div id="acctChips" class="chips" role="group" aria-label="账户"></div><select id="acct" hidden></select>
   <div id="toBox" hidden><small>转到</small><div id="toChips" class="chips" role="group" aria-label="转入账户"></div></div><select id="toAcct" hidden></select>
   <div class="cats" id="cats" role="group" aria-label="分类"></div><input type="hidden" id="cat">
+  <div id="catBox"><button type="button" id="catManage" style="margin-bottom:8px;font-size:.85rem">✏️ 管理类目</button>
+  <div id="catPanel" hidden><div id="catList"></div>
+    <div class="row" style="margin-top:8px"><input id="newCat" placeholder="新类目名称" maxlength="8"><button type="button" id="addCat" style="flex:none;white-space:nowrap">＋ 添加</button></div>
+    <small>给新类目选个图标</small><div class="icons" id="catIcons"></div><small id="catMsg"></small></div></div>
   <div class="row"><input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" required></div>
   <div class="row"><input id="date" type="date" required aria-label="日期"><input id="note" placeholder="备注（可不填）" maxlength="60"></div>
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
@@ -113,7 +117,7 @@ const money=c=>(c<0?"-":"")+"$"+(Math.abs(c)/100).toFixed(2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function pick(c){$("cat").value=c;[...$("cats").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===c))}
 function setType(t){type=t;document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("cats").replaceChildren(...CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus()};return b}));pick(CATS[t][0]);$("cats").hidden=t==="tr";$("toBox").hidden=$("fromLabel").hidden=t!=="tr"}
+  $("cats").replaceChildren(...CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus()};return b}));pick(CATS[t][0]);$("cats").hidden=$("catBox").hidden=t==="tr";drawCats();$("toBox").hidden=$("fromLabel").hidden=t!=="tr"}
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
 const monday=s=>{const [y,m,d]=s.split("-").map(Number);return addDays(s,-((new Date(y,m-1,d).getDay()+6)%7))};
@@ -122,9 +126,9 @@ function step(n){if(view==="d")day=addDays(day,n);else weekStart=addDays(weekSta
 $("prev").onclick=()=>step(-1);
 $("next").onclick=()=>step(1);
 let budgets={},saveBudget=()=>{};
-$("budgetForm").replaceChildren(...CATS.out.map(c=>{const r=el("label",null,"budget"),i=el("input");i.type="number";i.min="0";i.step="1";i.inputMode="decimal";i.placeholder="不限";i.value=budgets[c]?budgets[c]/100:"";
+function drawBudgetForm(){$("budgetForm").replaceChildren(...CATS.out.map(c=>{const r=el("label",null,"budget"),i=el("input");i.type="number";i.min="0";i.step="1";i.inputMode="decimal";i.placeholder="不限";i.value=budgets[c]?budgets[c]/100:"";
   i.onchange=()=>{const v=Math.round(parseFloat(i.value)*100);if(v>0)budgets[c]=v;else delete budgets[c];saveBudget();render()};
-  r.append(el("span",tag(c)),i);return r}));
+  r.append(el("span",tag(c)),i);return r}))}
 function extras(){
   const mon=view==="m"?$("month").value:today.slice(0,7),spent={};
   items.forEach(i=>{if(i.type==="out"&&i.date.startsWith(mon))spent[i.cat]=(spent[i.cat]||0)+i.cents});
@@ -210,7 +214,7 @@ async function start(){
       catch(x){$("loginMsg").textContent=x.code==="auth/network-request-failed"?"连不上网，请联网后再试。":"登录失败，请检查邮箱和密码。（"+x.code+"）"}};
     $("logout").onclick=()=>U.signOut(auth);
     U.onAuthStateChanged(auth,user=>{
-      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();show(!!user);
+      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();show(!!user);
       if(!user)return;
       const entries=F.collection(db,"users",user.uid,"entries"),bref=F.doc(db,"users",user.uid,"settings","budget");
       /* 离线时写入要等联网才会确认，所以这里不等待 */
@@ -219,11 +223,14 @@ async function start(){
       const aref=F.doc(db,"users",user.uid,"settings","accounts");
       saveAccounts=()=>{F.setDoc(aref,{list:accounts}).catch(fail)};
       stops.push(F.onSnapshot(aref,d=>{accounts=d.data()?.list||DEFAULT_ACCTS();render()},fail));
+      const cref=F.doc(db,"users",user.uid,"settings","cats");
+      saveCats=()=>{F.setDoc(cref,cats).catch(fail)};
+      stops.push(F.onSnapshot(cref,d=>{const c=d.data();cats=c&&c.out&&c.in?c:DEFAULT_CATS();applyCats();render()},fail));
       stops.push(F.onSnapshot(entries,{includeMetadataChanges:true},q=>{
         items=q.docs.map(d=>({...d.data(),id:d.id}));
         ready(q.metadata.hasPendingWrites?"⏳ 已存在本机，联网后自动同步。":q.metadata.fromCache?"📴 显示的是本机保存的数据。":"✅ 已同步。")},fail));
       stops.push(F.onSnapshot(bref,d=>{budgets=d.data()?.limits||{};
-        [...$("budgetForm").querySelectorAll("input")].forEach((i,k)=>{i.value=budgets[CATS.out[k]]?budgets[CATS.out[k]]/100:""});render()},fail));
+        drawBudgetForm();render()},fail));
     });
   }catch(e){show(false);$("loginMsg").textContent="加载失败。第一次使用请联网后刷新页面。"}
 }
@@ -302,6 +309,35 @@ $("renameBtn").onclick=async()=>{const old=$("balAcct").value,n=$("renameTo").va
   catch(e){msg.textContent="部分记录没有改成功，请刷新后检查。";return}
   render();$("balAcct").value=n;$("acct").value=n;drawChips();
   $("renameTo").value="";msg.textContent=`已把 ${old} 改名为 ${n}。`};
+const mk=a=>a.map(x=>({n:x[0],i:x[1]}));
+const DEFAULT_CATS=()=>({out:mk([["餐饮","🍜"],["买菜","🥬"],["咖啡奶茶","🧋"],["交通","🚌"],["加油","⛽"],["购物","🛍️"],["服饰","👗"],["美妆","💄"],["日用","🧻"],["居住","🏠"],["水电网","💡"],["娱乐","🎮"],["旅行","✈️"],["医疗","💊"],["保险","🛡️"],["学习","📚"],["宠物","🐾"],["人情礼物","🎀"],["订阅","📱"],["税费","🧾"],["其他","✨"]]),
+  in:mk([["工资","💼"],["奖金","🎁"],["兼职","🧑‍💻"],["理财","🌱"],["利息","🏦"],["退款","↩️"],["租金","🔑"],["礼金","🧧"],["其他","✨"]])});
+const CAT_ICONS=["🍜","🍰","🧋","🍷","🛒","🥬","🚌","🚕","⛽","🅿️","🛍️","👗","👟","💄","💇","🧻","🏠","💡","📱","🎮","🎬","🏋️","✈️","🏨","💊","🦷","🛡️","📚","👶","🐾","🎀","🧧","🧾","💳","🌸","⭐"];
+let cats=DEFAULT_CATS(),newCatIcon="⭐",saveCats=()=>{try{localStorage.setItem("cats",JSON.stringify(cats))}catch(e){}};
+try{const c=JSON.parse(localStorage.getItem("cats"));if(c&&Array.isArray(c.out)&&Array.isArray(c.in))cats=c}catch(e){}
+function applyCats(){for(const t of ["out","in"]){CATS[t]=cats[t].filter(c=>!c.hidden).map(c=>c.n);cats[t].forEach(c=>ICON[c.n]=c.i)}
+  const keep=$("cat").value;setType(type);if((CATS[type]||[]).includes(keep))pick(keep);drawBudgetForm()}
+function changed(){saveCats();applyCats();render()}
+function drawCatIcons(){$("catIcons").replaceChildren(...CAT_ICONS.map(v=>{const b=el("button",v);b.type="button";b.setAttribute("aria-pressed",v===newCatIcon);b.onclick=()=>{newCatIcon=v;drawCatIcons()};return b}))}
+function drawCats(){if(type==="tr")return;const list=$("catList");list.replaceChildren();
+  const shown=cats[type].filter(c=>!c.hidden);
+  shown.forEach((c,k)=>{const r=el("div",null,"item");r.append(el("div",c.i+" "+c.n));
+    const btn=(text,label,fn,off)=>{const b=el("button",text);b.type="button";b.setAttribute("aria-label",label+" "+c.n);b.disabled=!!off;b.style.padding="4px 12px";b.onclick=()=>fn(b);r.append(b)};
+    const swap=step=>{const a=cats[type],x=a.indexOf(c),y=a.indexOf(shown[k+step]);[a[x],a[y]]=[a[y],a[x]];changed()};
+    btn("↑","上移",()=>swap(-1),k===0);btn("↓","下移",()=>swap(1),k===shown.length-1);
+    btn("✕","移除",b=>{if(b.textContent==="✕"){b.textContent="确认";return}
+      c.hidden=true;if(type==="out"&&budgets[c.n]){delete budgets[c.n];saveBudget()}changed()},shown.length===1);
+    list.append(r)})}
+function addCat(){const n=$("newCat").value.trim(),msg=$("catMsg");if(!n||type==="tr")return;
+  const old=cats[type].find(c=>c.n===n);
+  if(old&&!old.hidden){msg.textContent="已经有这个类目了。";return}
+  if(n==="转账"){msg.textContent="“转账”是保留名称。";return}
+  if(old){delete old.hidden;old.i=newCatIcon}else cats[type].push({n,i:newCatIcon});
+  $("newCat").value="";msg.textContent="已添加 "+n;changed();pick(n)}
+$("catManage").onclick=()=>{const open=$("catPanel").hidden;$("catPanel").hidden=!open;$("catManage").textContent=open?"✓ 完成":"✏️ 管理类目";$("catMsg").textContent=""};
+$("addCat").onclick=addCat;
+$("newCat").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addCat()}};
+drawCatIcons();
 function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
 for(let i=0;i<t.length;i++){const c=t[i];
 if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
@@ -313,7 +349,7 @@ else if(x=s.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{2,4})$/)){d=x[1];y=x
 else if(x=s.match(/^(\d{4})-(\d\d)-(\d\d)$/))[,y,m,d]=x;else return null;
 if(y.length===2)y="20"+y;if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;
 return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`}
-const RULES=[["餐饮",/woolworths|coles|aldi|iga\b|cafe|coffee|restaurant|mcdonald|kfc|uber ?eats|doordash|bakery|sushi/i],["交通",/opal|transport|uber|\bbp\b|ampol|shell|7-eleven|parking|linkt|toll/i],["购物",/kmart|target|big w|amazon|bunnings|myer|david jones|jb hi|ikea/i],["居住",/\brent\b|strata|energy|origin|\bagl\b|water|telstra|optus|internet|council/i],["娱乐",/netflix|spotify|cinema|hoyts|steam|disney/i],["医疗",/chemist|pharmacy|medical|dental|medicare|doctor/i]];
+const RULES=[["买菜",/woolworths|coles|aldi|iga\b/i],["咖啡奶茶",/cafe|coffee|starbucks|gong cha|chatime/i],["加油",/ampol|\bbp\b|shell|caltex|7-eleven/i],["水电网",/origin|\bagl\b|water|telstra|optus|internet|broadband|energy/i],["订阅",/netflix|spotify|disney|apple\.com/i],["餐饮",/woolworths|coles|aldi|iga\b|cafe|coffee|restaurant|mcdonald|kfc|uber ?eats|doordash|bakery|sushi/i],["交通",/opal|transport|uber|\bbp\b|ampol|shell|7-eleven|parking|linkt|toll/i],["购物",/kmart|target|big w|amazon|bunnings|myer|david jones|jb hi|ikea/i],["居住",/\brent\b|strata|energy|origin|\bagl\b|water|telstra|optus|internet|council/i],["娱乐",/netflix|spotify|cinema|hoyts|steam|disney/i],["医疗",/chemist|pharmacy|medical|dental|medicare|doctor/i]];
 const TRANSFER=/transfer|tfr\b|payment received|payment.*thank|bpay.*(amex|american express)|american express|credit card payment/i;
 function readBank(text){
 const R=parseCSV(text),h=R[0].map(v=>v.trim().toLowerCase()),col=(...n)=>h.findIndex(v=>n.includes(v));
@@ -358,7 +394,7 @@ $("file").onchange=async e=>{try{
   for(const {id,...x} of [...all.values()])if(!have.has(id))store.add(id,x);render();$("bk").textContent="已恢复 "+a.length+" 条记录。";
 }catch(err){$("bk").textContent="恢复失败，请选择导出的备份文件。"}e.target.value=""};
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
-setType("out");render();start();
+applyCats();render();start();
 </script>
 </body>
 </html>
