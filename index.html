@@ -161,7 +161,8 @@ img.ci{width:1.5em;height:1.5em;border-radius:6px;vertical-align:middle;object-f
   <div id="catPanel" hidden><div id="catList"></div>
     <div class="row" style="margin-top:8px"><input id="newCat" placeholder="新类目名称" maxlength="8"><button type="button" id="addCat" style="flex:none;white-space:nowrap">＋ 添加</button></div>
     <small>给新类目选个图标</small><div class="icons" id="catIcons"></div><small id="catMsg"></small></div></div>
-  <div class="row"><input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" required></div>
+  <div class="row"><button type="button" id="cur" data-c="AUD" style="flex:none;width:auto;margin:0;white-space:nowrap" aria-label="切换币种">A$ 澳币</button><input id="amt" style="flex:1;min-width:0" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" required></div>
+  <div class="row" id="rateRow" hidden><span style="white-space:nowrap;align-self:center">汇率 1 澳币 =</span><input id="rate" type="number" step="0.0001" min="0.0001" inputmode="decimal" placeholder="几元人民币" aria-label="汇率，1 澳币等于多少人民币"></div><small id="conv"></small>
   <div class="row"><input id="date" type="date" required aria-label="日期"><input id="note" placeholder="备注（可不填）" maxlength="60"></div>
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
@@ -187,7 +188,9 @@ img.ci{width:1.5em;height:1.5em;border-radius:6px;vertical-align:middle;object-f
 <dialog id="editDlg" aria-label="编辑记录"><form id="editForm">
 <strong>编辑记录</strong>
 <select id="eType" aria-label="类型"><option value="out">💸 支出</option><option value="in">💰 收入</option><option value="tr">🔁 转账</option></select>
+<select id="eCur" aria-label="币种"><option value="AUD">A$ 澳币</option><option value="CNY">¥ 人民币</option></select>
 <input id="eAmt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" aria-label="金额" required>
+<small id="eRateLabel">汇率：1 澳币 = 几元人民币</small><input id="eRate" type="number" step="0.0001" min="0.0001" inputmode="decimal" aria-label="汇率">
 <input id="eDate" type="date" required aria-label="日期">
 <select id="eCat" aria-label="类目"></select>
 <small id="eFrom">账户</small><select id="eAcct" aria-label="账户"></select>
@@ -309,7 +312,7 @@ function drawCal(list){
   if(calDay){const mine=list.filter(i=>i.date===calDay),v=sum[calDay]||{in:0,out:0};
     const head=el("div",null,"line");head.append(el("span",calDay),el("span","+"+money(v.in),"in"),el("span","-"+money(v.out),"out"));box.append(head);
     if(!mine.length)box.append(el("small","这一天没有记录。"));
-    for(const i of mine){const r=el("div",null,"line");const what=el("span");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"");r.append(what,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));tappable(r,i);box.append(r)}}
+    for(const i of mine){const r=el("div",null,"line");const what=el("span");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"",i.cny?" "+yuan(i.cny):"");r.append(what,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));tappable(r,i);box.append(r)}}
 }
 let statType="out";
 const COLORS=["#e8677f","#f2bd45","#55ab88","#8499e0","#86cfb4","#d9705f","#ec9a6e","#a28dd6","#c3bab5"];
@@ -396,7 +399,7 @@ function render(){
   const l=$("list");l.replaceChildren(el("strong","明细"));
   if(!m.length)l.append(el("div",word+"没有记录。"));
   m.forEach(i=>{
-    const r=el("div",null,"item"),d=el("div"),what=el("div");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"");d.append(what,el("small",i.date+(i.type!=="tr"&&!openAcct?" · "+(i.acct||"未指定账户"):"")));
+    const r=el("div",null,"item"),d=el("div"),what=el("div");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"");d.append(what,el("small",i.date+(i.type!=="tr"&&!openAcct?" · "+(i.acct||"未指定账户"):"")+(i.cny?" · "+yuan(i.cny):"")));
     r.append(d,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type),el("span","›"));tappable(r,i);l.append(r)});
 }
 /* 点任意一条记录即可编辑；只覆盖改过的字段，导入记录的 id 等保持不变 */
@@ -409,18 +412,29 @@ function openEdit(i){editing=i;
   const names=[...new Set([...acctNames(),...[i.acct,i.to].filter(Boolean)])],pairs=names.map(n=>[n,n]);
   fill($("eAcct"),[["","未指定"],...pairs]);fill($("eTo"),pairs);
   $("eAcct").value=i.acct||"";if(i.to)$("eTo").value=i.to;
-  $("eType").value=i.type;$("eAmt").value=(i.cents/100).toFixed(2);$("eDate").value=i.date;$("eNote").value=i.note||"";$("eCat").value="";$("eMsg").textContent="";
+  $("eType").value=i.type;$("eCur").value=i.cny?"CNY":"AUD";$("eAmt").value=((i.cny||i.cents)/100).toFixed(2);$("eRate").value=i.rate||"";eFx();$("eDate").value=i.date;$("eNote").value=i.note||"";$("eCat").value="";$("eMsg").textContent="";
   $("eDel").textContent="删除这笔";eShow();$("editDlg").showModal()}
 function tappable(row,i){row.classList.add("tap");row.tabIndex=0;row.setAttribute("role","button");row.onclick=()=>openEdit(i);
   row.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEdit(i)}}}
+/* 人民币：按记账时的汇率折成澳币存进 cents（统计都用它），原金额存 cny */
+const yuan=c=>"¥"+(c/100).toFixed(2);
+const lastRate=()=>{try{const r=localStorage.getItem("rate");if(r)return r}catch(e){}return [...items].filter(i=>i.rate).sort((a,b)=>b.date.localeCompare(a.date))[0]?.rate||""};
+function fx(v,c,rate){if(c!=="CNY")return{cents:v};const r=parseFloat(rate),cents=Math.round(v/r);if(!(r>0&&cents>0))return null;try{localStorage.setItem("rate",r)}catch(e){}return{cents,cny:v,rate:r}}
+function showCur(c){const b=$("cur"),cn=c==="CNY";b.dataset.c=c;b.textContent=cn?"¥ 人民币":"A$ 澳币";b.classList.toggle("primary",cn);$("rateRow").hidden=!cn;if(cn&&!$("rate").value)$("rate").value=lastRate();showConv()}
+function showConv(){const v=parseFloat($("amt").value),r=parseFloat($("rate").value),cn=$("cur").dataset.c==="CNY";$("conv").textContent=cn&&v>0&&r>0?"≈ "+money(Math.round(v*100/r))+" 澳币":""}
+$("cur").onclick=()=>showCur($("cur").dataset.c==="CNY"?"AUD":"CNY");
+$("amt").oninput=$("rate").oninput=showConv;
+const eFx=()=>{$("eRate").hidden=$("eRateLabel").hidden=$("eCur").value!=="CNY";if(!$("eRate").hidden&&!$("eRate").value)$("eRate").value=lastRate()};
+$("eCur").onchange=eFx;
 $("eType").onchange=eShow;
 $("eCancel").onclick=()=>$("editDlg").close();
 $("editForm").onsubmit=async e=>{e.preventDefault();
-  const t=$("eType").value,cents=Math.round(parseFloat($("eAmt").value)*100),a=$("eAcct").value,to=$("eTo").value;
-  if(!(cents>0))return;
+  const t=$("eType").value,raw=Math.round(parseFloat($("eAmt").value)*100),a=$("eAcct").value,to=$("eTo").value;
+  if(!(raw>0))return;
+  const money_=fx(raw,$("eCur").value,$("eRate").value);if(!money_){$("eMsg").textContent="请填汇率。";return}
   if(t==="tr"&&(!a||!to||a===to)){$("eMsg").textContent="请选两个不同的账户。";return}
-  const {id,to:_,...old}=editing;
-  try{await store.add(id,{...old,type:t,cents,date:$("eDate").value,note:$("eNote").value.trim(),acct:a,cat:t==="tr"?"转账":$("eCat").value,...(t==="tr"?{to}:{})});$("editDlg").close();render()}
+  const {id,to:_,cny:_c,rate:_r,...old}=editing;
+  try{await store.add(id,{...old,type:t,...money_,date:$("eDate").value,note:$("eNote").value.trim(),acct:a,cat:t==="tr"?"转账":$("eCat").value,...(t==="tr"?{to}:{})});$("editDlg").close();render()}
   catch(x){$("eMsg").textContent="保存失败，请再试一次。"}};
 $("eDel").onclick=async()=>{if($("eDel").textContent==="删除这笔"){$("eDel").textContent="确认删除";return}
   try{await store.remove(editing.id);$("editDlg").close();render()}catch(x){$("eMsg").textContent="删除失败，请再试一次。"}};
@@ -429,12 +443,13 @@ $("mPrev").onclick=()=>stepMonth(-1);$("mNext").onclick=()=>stepMonth(1);
 $("month").onchange=render;$("fy").onchange=render;
 $("form").onsubmit=async e=>{
   e.preventDefault();
-  const cents=Math.round(parseFloat($("amt").value)*100);if(!(cents>0))return;
+  const raw=Math.round(parseFloat($("amt").value)*100);if(!(raw>0))return;
+  const paid=fx(raw,$("cur").dataset.c,$("rate").value);if(!paid){$("status").textContent="请填汇率（1 澳币等于几元人民币）。";return}
   if(type==="tr"&&(!$("toAcct").value||$("toAcct").value===$("acct").value)){$("status").textContent="请选两个不同的账户。";return}
-  const item={...(type==="tr"?{to:$("toAcct").value}:{}),type,cents,acct:$("acct").value,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
+  const item={...(type==="tr"?{to:$("toAcct").value}:{}),type,...paid,acct:$("acct").value,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
   $("save").disabled=true;
   try{await store.add(Date.now().toString(36)+Math.random().toString(36).slice(2,6),item);
-    $("amt").value="";$("note").value="";$("month").value=item.date.slice(0,7);$("fy").value=fyOf(item.date);weekStart=monday(item.date);day=item.date;render();$("status").textContent="已记下。"}
+    $("amt").value="";$("note").value="";$("conv").textContent="";$("month").value=item.date.slice(0,7);$("fy").value=fyOf(item.date);weekStart=monday(item.date);day=item.date;render();$("status").textContent="已记下。"}
   catch(err){$("status").textContent="保存失败，请再试一次。"}
   $("save").disabled=false;
 };
