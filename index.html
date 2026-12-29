@@ -107,6 +107,7 @@ dialog button{width:100%;box-sizing:border-box;margin-top:8px}
 .catRow input{flex:1;min-width:0;width:0;margin:0}
 .catRow button{flex:none;width:40px;height:44px;padding:0}
 .pager{display:flex;justify-content:center;align-items:center;gap:16px;margin:4px 0}
+#monthRow>button{flex:none;width:48px}#monthRow>input{flex:1;min-width:0;width:0;text-align:center}
 </style>
 </head>
 <body>
@@ -137,7 +138,7 @@ dialog button{width:100%;box-sizing:border-box;margin-top:8px}
 <section id="sum" data-pg="add list inacct">
   <select id="acctFilter" hidden></select>
   <div class="row"><button type="button" data-v="d" aria-pressed="false">Day</button><button type="button" data-v="w" aria-pressed="false">Week</button><button type="button" data-v="m" aria-pressed="true">Month</button><button type="button" data-v="y" aria-pressed="false">FY</button></div>
-  <input type="month" id="month" aria-label="月份">
+  <div class="row" id="monthRow"><button type="button" id="mPrev" aria-label="上个月">◀</button><input type="month" id="month" aria-label="月份"><button type="button" id="mNext" aria-label="下个月">▶</button></div>
   <select id="fy" aria-label="财政年度" hidden></select>
   <div class="row" id="week" hidden><button type="button" id="prev" aria-label="上一周">◀</button><span id="weekName" style="align-self:center;white-space:nowrap"></span><button type="button" id="next" aria-label="下一周">▶</button></div>
   <small id="balLabel">本月结余</small>
@@ -366,7 +367,7 @@ function render(){
   const sel=$("fy"),cur=Number(sel.value)||fyOf(today);
   const years=[...new Set([fyOf(today),cur,...items.map(i=>fyOf(i.date))])].sort((a,b)=>b-a);
   sel.replaceChildren(...years.map(y=>{const o=el("option",fyName(y)+`（${y}年7月–${y+1}年6月）`);o.value=y;return o}));sel.value=cur;
-  $("month").hidden=view!=="m";sel.hidden=!yr;$("week").hidden=!wk&&!dy;
+  $("monthRow").hidden=view!=="m";sel.hidden=!yr;$("week").hidden=!wk&&!dy;
   $("prev").setAttribute("aria-label",dy?"前一天":"上一周");$("next").setAttribute("aria-label",dy?"后一天":"下一周");
   $("weekName").textContent=dy?(day===today?"今天 ":"")+day:weekStart.slice(5)+" 至 "+weekEnd.slice(5)+"（"+weekEnd.slice(0,4)+"）";
   $("balLabel").textContent=dy?"当日结余":yr?"财年结余":wk?"本周结余":"本月结余";
@@ -417,6 +418,8 @@ $("editForm").onsubmit=async e=>{e.preventDefault();
   catch(x){$("eMsg").textContent="保存失败，请再试一次。"}};
 $("eDel").onclick=async()=>{if($("eDel").textContent==="删除这笔"){$("eDel").textContent="确认删除";return}
   try{await store.remove(editing.id);$("editDlg").close();render()}catch(x){$("eMsg").textContent="删除失败，请再试一次。"}};
+function stepMonth(n){const [y,m]=($("month").value||today.slice(0,7)).split("-").map(Number),d=new Date(y,m-1+n,1);$("month").value=ymd(d).slice(0,7);render()}
+$("mPrev").onclick=()=>stepMonth(-1);$("mNext").onclick=()=>stepMonth(1);
 $("month").onchange=render;$("fy").onchange=render;
 $("form").onsubmit=async e=>{
   e.preventDefault();
