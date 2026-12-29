@@ -100,6 +100,12 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 dialog input,dialog select{box-sizing:border-box;width:100%;min-width:0;margin-bottom:8px}
 dialog input[type=date]{-webkit-appearance:none;appearance:none}
 dialog button{width:100%;box-sizing:border-box;margin-top:8px}
+.pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.pages::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.catRow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.catRow input{flex:1;min-width:0;width:0;margin:0}
+.catRow button{flex:none;width:40px;height:44px;padding:0}
+.pager{display:flex;justify-content:center;align-items:center;gap:16px;margin:4px 0}
 </style>
 </head>
 <body>
@@ -561,22 +567,48 @@ function applyCats(){for(const t of ["out","in"]){CATS[t]=cats[t].filter(c=>!c.h
   const keep=$("cat").value;setType(type);if((CATS[type]||[]).includes(keep))pick(keep);drawBudgetForm()}
 function changed(){saveCats();applyCats();render()}
 function drawCatIcons(){$("catIcons").replaceChildren(...CAT_ICONS.map(v=>{const b=el("button",v);b.type="button";b.setAttribute("aria-pressed",v===newCatIcon);b.onclick=()=>{newCatIcon=v;drawCatIcons()};return b}))}
-function drawCats(){if(type==="tr")return;const list=$("catList");list.replaceChildren();
-  const shown=cats[type].filter(c=>!c.hidden);
-  shown.forEach((c,k)=>{const r=el("div",null,"item");r.append(el("div",c.i+" "+c.n));
-    const btn=(text,label,fn,off)=>{const b=el("button",text);b.type="button";b.setAttribute("aria-label",label+" "+c.n);b.disabled=!!off;b.style.padding="4px 12px";b.onclick=()=>fn(b);r.append(b)};
-    const swap=step=>{const a=cats[type],x=a.indexOf(c),y=a.indexOf(shown[k+step]);[a[x],a[y]]=[a[y],a[x]];changed()};
-    btn("↑","上移",()=>swap(-1),k===0);btn("↓","下移",()=>swap(1),k===shown.length-1);
-    btn("✕","移除",b=>{if(b.textContent==="✕"){b.textContent="确认";return}
-      c.hidden=true;if(type==="out"&&budgets[c.n]){delete budgets[c.n];saveBudget()}changed()},shown.length===1);
-    list.append(r)})}
+let catPage=0,iconFor="";
+const catNow=(t,n)=>cats[t].some(c=>c.n===n)?n:(cats[t].find(c=>c.was?.includes(n))?.n??n);
+async function renameCat(t,c,input){const old=c.n,n=input.value.trim(),msg=$("catMsg");
+  if(!n||n===old){input.value=old;return}
+  if(n==="转账"||cats[t].some(x=>x.n===n)){msg.textContent=n==="转账"?"“转账”是保留名称。":"这个名称已经用过了。";input.value=old;return}
+  const hit=items.filter(i=>i.type===t&&i.cat===old);
+  c.was=[...new Set([...(c.was||[]),old])].filter(x=>x!==n);c.n=n;
+  if(t==="out"&&budgets[old]){budgets[n]=budgets[old];delete budgets[old];saveBudget()}
+  if(t==="out"&&recs.some(r=>r.cat===old)){recs.forEach(r=>{if(r.cat===old)r.cat=n});saveRec()}
+  changed();
+  try{for(const {id,...x} of hit)await store.add(id,{...x,cat:n});msg.textContent=`已把 ${old} 改为 ${n}。`;render()}
+  catch(e){msg.textContent="部分记录没有改成功，请刷新后检查。"}}
+function drawCats(){if(type==="tr")return;const t=type,list=$("catList"),shown=cats[t].filter(c=>!c.hidden),total=Math.ceil(shown.length/6);
+  catPage=Math.max(0,Math.min(catPage,total-1));
+  const pages=el("div",null,"pages"),nav=el("div",null,"pager"),num=el("small");
+  const arrow=(text,label,step)=>{const b=el("button",text);b.type="button";b.setAttribute("aria-label",label);b.onclick=()=>pages.scrollTo({left:(catPage+step)*pages.clientWidth,behavior:"smooth"});return b};
+  const prev=arrow("‹","上一页",-1),next=arrow("›","下一页",1);nav.append(prev,num,next);
+  const mark=()=>{num.textContent=`${catPage+1} / ${total}`;prev.disabled=catPage===0;next.disabled=catPage===total-1};
+  shown.forEach((c,k)=>{if(k%6===0)pages.append(el("div",null,"page"));
+    const r=el("div",null,"catRow"),name=el("input"),old=c.n;
+    name.value=old;name.maxLength=8;name.setAttribute("aria-label",old+" 名称");
+    name.onchange=()=>renameCat(t,c,name);name.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();name.blur()}};
+    const btn=(text,label,fn,off)=>{const b=el("button",text);b.type="button";b.setAttribute("aria-label",label+" "+old);b.disabled=!!off;b.onclick=()=>fn(b);return b};
+    const swap=step=>{const a=cats[t],x=a.indexOf(c),y=a.indexOf(shown[k+step]);[a[x],a[y]]=[a[y],a[x]];catPage=Math.floor((k+step)/6);changed()};
+    r.append(btn(c.i,"换图标",()=>{iconFor=iconFor===old?"":old;drawCats()}),name,
+      btn("↑","上移",()=>swap(-1),k===0),btn("↓","下移",()=>swap(1),k===shown.length-1),
+      btn("✕","移除",b=>{if(b.textContent==="✕"){b.textContent="确认";return}
+        c.hidden=true;if(t==="out"&&budgets[c.n]){delete budgets[c.n];saveBudget()}changed()},shown.length===1));
+    pages.lastChild.append(r)});
+  list.replaceChildren(pages,nav);
+  const picked=shown.find(c=>c.n===iconFor);
+  if(picked){const grid=el("div",null,"icons");grid.append(...CAT_ICONS.map(v=>{const b=el("button",v);b.type="button";b.setAttribute("aria-pressed",v===picked.i);b.onclick=()=>{picked.i=v;iconFor="";changed()};return b}));
+    list.append(el("small",`给“${picked.n}”换图标`),grid)}
+  mark();pages.scrollLeft=catPage*pages.clientWidth;
+  pages.onscroll=()=>{const p=Math.round(pages.scrollLeft/(pages.clientWidth||1));if(p!==catPage){catPage=p;mark()}}}
 function addCat(){const n=$("newCat").value.trim(),msg=$("catMsg");if(!n||type==="tr")return;
   const old=cats[type].find(c=>c.n===n);
   if(old&&!old.hidden){msg.textContent="已经有这个类目了。";return}
   if(n==="转账"){msg.textContent="“转账”是保留名称。";return}
   if(old){delete old.hidden;old.i=newCatIcon}else cats[type].push({n,i:newCatIcon});
-  $("newCat").value="";msg.textContent="已添加 "+n;changed();pick(n)}
-$("catManage").onclick=()=>{const open=$("catPanel").hidden;$("catPanel").hidden=!open;$("catManage").textContent=open?"✓ 完成":"✏️ 管理类目";$("catMsg").textContent=""};
+  $("newCat").value="";msg.textContent="已添加 "+n;catPage=99;changed();pick(n)}
+$("catManage").onclick=()=>{const open=$("catPanel").hidden;$("catPanel").hidden=!open;$("catManage").textContent=open?"✓ 完成":"✏️ 管理类目";$("catMsg").textContent="";iconFor="";if(open){catPage=0;drawCats()}};
 $("addCat").onclick=addCat;
 $("newCat").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addCat()}};
 drawCatIcons();
@@ -610,7 +642,7 @@ if(!date||!v||TRANSFER.test(note)){skipped++;continue}
 const type=v>0?"out":"in",cents=Math.abs(v),k=[date,v,note].join("|");seen[k]=(seen[k]||0)+1;
 const hit=type==="out"&&RULES.find(x=>x[1].test(note));
 let z=5381;for(const c of k)z=(z*33+c.charCodeAt(0))>>>0;
-out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:hit?hit[0]:"其他"})}
+out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:catNow(type,hit?hit[0]:"其他")})}
 return {out,skipped,waiting}}
 let pending=[];
 for(const [sel,box] of MENUS){$(sel+"Pick").onclick=()=>{openMenu=openMenu===sel?"":sel;drawMenus()};
@@ -629,7 +661,7 @@ $("csv").onchange=async e=>{
   /* 本次导入的返现合并成一笔，日期取最新的一条 */
   const back=pending.filter(i=>i.type==="in"&&i.note.startsWith("返现 "));
   if(back.length>1){const cents=back.reduce((a,i)=>a+i.cents,0),date=back.map(i=>i.date).sort().pop();
-    pending=[...pending.filter(i=>!back.includes(i)),{id:"cash-"+Date.now().toString(36),type:"in",cents,date,cat:"其他",acct,note:`返现（${back.length}笔）`,parts:back.map(i=>key(i).split("|")[0])}]}
+    pending=[...pending.filter(i=>!back.includes(i)),{id:"cash-"+Date.now().toString(36),type:"in",cents,date,cat:catNow("in","其他"),acct,note:`返现（${back.length}笔）`,parts:back.map(i=>key(i).split("|")[0])}]}
   const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
   $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${dup} 条，转账/还款等跳过 ${res.skipped} 条。${back.length>1?`返现 ${back.length} 笔已合并成 1 笔。`:""}${res.waiting?`待入账（Pending）${res.waiting} 条先不导入。`:""}`;
   $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
@@ -708,7 +740,7 @@ function drawShots(){
     const sel=shotEl("div",{className:"row"},date,kind);
     if(!s.kind.startsWith("tr:")){
       const list=cats[s.kind].filter(c=>!c.hidden).map(c=>c.n),hit=s.kind==="out"&&RULES.find(r=>r[1].test(s.note)&&list.includes(r[0]));
-      if(!list.includes(s.cat))s.cat=hit?hit[0]:list.includes("其他")?"其他":list[0];
+      if(!list.includes(s.cat)){const want=catNow(s.type,hit?hit[0]:"其他");s.cat=list.includes(want)?want:list[0]}
       const cat=shotEl("select",{},...list.map(n=>shotEl("option",{value:n,textContent:n})));cat.value=s.cat;cat.onchange=()=>{s.cat=cat.value};sel.append(cat)}
     const tips=[s.dup&&"可能已经记过",s.card&&"像是还款或转账",s.pair&&`${s.pair.acct} 有一笔同样金额，如果是自己转账，请选“${s.type==="out"?"转账到":"转账来自"} ${s.pair.acct}”`,s.rel&&"截图上写的是 Today/Yesterday，请核对日期",s.pending&&"Pending，金额可能还会变"].filter(Boolean);
     return shotEl("div",{className:"shot"},shotEl("label",{},on,shotEl("span",{textContent:s.note||"（没认出名称）"}),shotEl("b",{className:s.type,textContent:(s.type==="out"?"-":"+")+money(s.cents)})),sel,shotEl("small",{textContent:tips.join(" · ")}))}));
