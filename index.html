@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>我的账本</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<meta name="claude:search" content="一个中文记账应用。记录收入和支出，按月查看结余和支出分类占比。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="我的账本">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#17302b;--mute:#5d736d;--line:#d5e0dc;--out:#b63d55;--in:#177a5b;--accent:#1f4e79;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101a18;--card:#192623;--ink:#e4efeb;--mute:#93aaa3;--line:#2d3f3a;--out:#f0869a;--in:#5fd0a8;--accent:#8fc2ee;--on:#101a18;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101a18;--card:#192623;--ink:#e4efeb;--mute:#93aaa3;--line:#2d3f3a;--out:#f0869a;--in:#5fd0a8;--accent:#8fc2ee;--on:#101a18;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+#login{max-width:420px;margin:32px auto}
+main{max-width:520px;margin:0 auto;padding:16px}
+section,form{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0;width:100%}
+button{cursor:pointer;width:auto}
+.primary{background:var(--accent);color:var(--on);border:0;width:100%}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.row button{flex:1}
+[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.big{font-size:2.2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.in{color:var(--in)}.out{color:var(--out)}small{color:var(--mute)}
+.bar{height:6px;background:var(--out);border-radius:3px;margin:2px 0 8px}
+.item{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.item div{flex:1;min-width:0;overflow-wrap:anywhere}
+.line{display:flex;justify-content:space-between}
+.budget{display:flex;gap:8px;align-items:center;margin-top:6px}.budget span{flex:1}.budget input{width:8rem}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.cats button{padding:8px 2px;font-size:.85rem}
+.cats span{display:block;font-size:1.7rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h2>🔐 登录账本</h2>
+  <div class="row"><input id="email" type="email" autocomplete="username" placeholder="邮箱" required></div>
+  <div class="row"><input id="pw" type="password" autocomplete="current-password" placeholder="密码" required></div>
+  <button class="primary">登录</button>
+  <small id="loginMsg">第一次登录需要联网。</small>
+</form>
+<main hidden>
+<section>
+  <div class="row"><button type="button" data-v="d" aria-pressed="false">按日</button><button type="button" data-v="w" aria-pressed="false">按周</button><button type="button" data-v="m" aria-pressed="true">按月</button><button type="button" data-v="y" aria-pressed="false">按财年</button></div>
+  <input type="month" id="month" aria-label="月份">
+  <select id="fy" aria-label="财政年度" hidden></select>
+  <div class="row" id="week" hidden><button type="button" id="prev" aria-label="上一周">◀</button><span id="weekName" style="align-self:center;white-space:nowrap"></span><button type="button" id="next" aria-label="下一周">▶</button></div>
+  <small id="balLabel">本月结余</small>
+  <div class="big" id="bal">$0.00</div>
+  <div class="line"><span class="in" id="inc"></span><span class="out" id="exp"></span></div>
+</section>
+<form id="form">
+  <div class="row"><button type="button" data-t="out" aria-pressed="true">💸 支出</button><button type="button" data-t="in" aria-pressed="false">💰 收入</button></div>
+  <div class="cats" id="cats" role="group" aria-label="分类"></div><input type="hidden" id="cat">
+  <div class="row"><input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" required></div>
+  <div class="row"><input id="date" type="date" required aria-label="日期"><input id="note" placeholder="备注（可不填）" maxlength="60"></div>
+  <button class="primary" id="save" disabled>✏️ 记一笔</button>
+  <small id="status">正在读取…</small>
+</form>
+<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button></section>
+<section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
+<section id="stats"></section>
+<section id="months" hidden></section>
+<section id="list"></section>
+<section><div class="row"><button type="button" id="exportBtn">导出备份</button><button type="button" id="importBtn">恢复备份</button></div><input type="file" id="file" accept=".json" hidden><small id="bk">账目会同步到你的云端账本，建议偶尔导出备份。</small> <button type="button" id="logout">退出登录</button><small></small></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const CATS={out:["餐饮","交通","购物","居住","娱乐","医疗","其他"],in:["工资","奖金","理财","其他"]};
+const ICON={餐饮:"🍜",交通:"🚌",购物:"🛍️",居住:"🏠",娱乐:"🎮",医疗:"💊",工资:"💼",奖金:"🎁",理财:"🌱",其他:"✨"};
+const tag=c=>(ICON[c]||"✨")+" "+c;
+let view="m",type="out",items=[],store=null;
+const pad=n=>String(n).padStart(2,"0");
+const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+$("date").value=today;$("month").value=today.slice(0,7);
+const money=c=>(c<0?"-":"")+"$"+(Math.abs(c)/100).toFixed(2);
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function pick(c){$("cat").value=c;[...$("cats").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===c))}
+function setType(t){type=t;document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
+  $("cats").replaceChildren(...CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus()};return b}));pick(CATS[t][0])}
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
+const monday=s=>{const [y,m,d]=s.split("-").map(Number);return addDays(s,-((new Date(y,m-1,d).getDay()+6)%7))};
+let weekStart=monday(today),day=today;
+function step(n){if(view==="d")day=addDays(day,n);else weekStart=addDays(weekStart,7*n);render()}
+$("prev").onclick=()=>step(-1);
+$("next").onclick=()=>step(1);
+let budgets={},saveBudget=()=>{};
+$("budgetForm").replaceChildren(...CATS.out.map(c=>{const r=el("label",null,"budget"),i=el("input");i.type="number";i.min="0";i.step="1";i.inputMode="decimal";i.placeholder="不限";i.value=budgets[c]?budgets[c]/100:"";
+  i.onchange=()=>{const v=Math.round(parseFloat(i.value)*100);if(v>0)budgets[c]=v;else delete budgets[c];saveBudget();render()};
+  r.append(el("span",tag(c)),i);return r}));
+function extras(){
+  const mon=view==="m"?$("month").value:today.slice(0,7),spent={};
+  items.forEach(i=>{if(i.type==="out"&&i.date.startsWith(mon))spent[i.cat]=(spent[i.cat]||0)+i.cents});
+  $("budget").querySelector("strong").textContent=mon+" 预算";
+  const list=$("budgetList");list.replaceChildren();
+  Object.entries(budgets).forEach(([c,max])=>{const v=spent[c]||0,p=v/max;
+    const h=el("div",null,"line");h.append(el("span",tag(c)),el("span",p>1?"超支 "+money(v-max):(p>=.8?"快超了，":"")+"还剩 "+money(max-v),p>1?"out":""));
+    const bar=el("div",null,"bar");bar.style.width=Math.min(p,1)*100+"%";bar.style.background=p>1?"var(--out)":p>=.8?"#d98a1f":"var(--in)";list.append(h,bar)});
+  if(!list.children.length)list.append(el("div","还没有设置预算。"));
+}
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>setType(b.dataset.t));
+const fyOf=d=>Number(d.slice(0,4))-(d.slice(5,7)<"07"?1:0);
+const fyName=y=>`${y}–${String(y+1).slice(2)} 财年`;
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+function render(){
+  const yr=view==="y",wk=view==="w",dy=view==="d",word=dy?"这一天":yr?"本财年":wk?"这一周":"本月",weekEnd=addDays(weekStart,6);
+  extras();
+  document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));
+  const sel=$("fy"),cur=Number(sel.value)||fyOf(today);
+  const years=[...new Set([fyOf(today),cur,...items.map(i=>fyOf(i.date))])].sort((a,b)=>b-a);
+  sel.replaceChildren(...years.map(y=>{const o=el("option",fyName(y)+`（${y}年7月–${y+1}年6月）`);o.value=y;return o}));sel.value=cur;
+  $("month").hidden=view!=="m";sel.hidden=!yr;$("week").hidden=!wk&&!dy;
+  $("prev").setAttribute("aria-label",dy?"前一天":"上一周");$("next").setAttribute("aria-label",dy?"后一天":"下一周");
+  $("weekName").textContent=dy?(day===today?"今天 ":"")+day:weekStart.slice(5)+" 至 "+weekEnd.slice(5)+"（"+weekEnd.slice(0,4)+"）";
+  $("balLabel").textContent=dy?"当日结余":yr?"财年结余":wk?"本周结余":"本月结余";
+  const m=items.filter(i=>yr?fyOf(i.date)===cur:wk?i.date>=weekStart&&i.date<=weekEnd:dy?i.date===day:i.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+  let inc=0,exp=0;const by={};
+  m.forEach(i=>{if(i.type==="in")inc+=i.cents;else{exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
+  $("bal").textContent=money(inc-exp);$("inc").textContent="收入 "+money(inc);$("exp").textContent="支出 "+money(exp);
+  const s=$("stats");s.replaceChildren(el("strong","支出分类"));
+  Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
+    const h=el("div",null,"line");h.append(el("span",tag(c)),el("span",`${money(v)}（${Math.round(v/exp*100)}%）`));
+    const bar=el("div",null,"bar");bar.style.width=v/exp*100+"%";s.append(h,bar)});
+  if(!exp)s.append(el("div",word+"还没有支出。"));
+  const t=$("months");t.hidden=!yr&&!wk;t.replaceChildren(el("strong",yr?"每月收支":"每天收支"));
+  if(wk)for(let k=0;k<7;k++){
+    const key=addDays(weekStart,k);let a=0,b=0;
+    m.forEach(i=>{if(i.date===key){if(i.type==="in")a+=i.cents;else b+=i.cents}});
+    const h=el("div",null,"line");h.append(el("span","周"+"一二三四五六日"[k]+" "+key.slice(5)),el("span","+"+money(a),"in"),el("span","-"+money(b),"out"));t.append(h)}
+  if(yr)for(let k=0;k<12;k++){
+    const mon=(k+6)%12+1,key=`${mon>6?cur:cur+1}-${pad(mon)}`;let a=0,b=0;
+    m.forEach(i=>{if(i.date.startsWith(key)){if(i.type==="in")a+=i.cents;else b+=i.cents}});
+    const h=el("div",null,"line");h.append(el("span",key),el("span","+"+money(a),"in"),el("span","-"+money(b),"out"));t.append(h)}
+  const l=$("list");l.replaceChildren(el("strong","明细"));
+  if(!m.length)l.append(el("div",word+"没有记录。"));
+  m.forEach(i=>{
+    const r=el("div",null,"item"),d=el("div");d.append(el("div",tag(i.cat)+(i.note?" "+i.note:"")),el("small",i.date));
+    const del=el("button","删除");
+    del.onclick=async()=>{if(del.textContent==="删除"){del.textContent="确认删除";return}
+      try{await store.remove(i.id)}catch(e){$("status").textContent="删除失败，请再试一次。"}};
+    r.append(d,el("span",(i.type==="in"?"+":"-")+money(i.cents),i.type),del);l.append(r)});
+}
+$("month").onchange=render;$("fy").onchange=render;
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  const cents=Math.round(parseFloat($("amt").value)*100);if(!(cents>0))return;
+  const item={type,cents,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
+  $("save").disabled=true;
+  try{await store.add(Date.now().toString(36)+Math.random().toString(36).slice(2,6),item);
+    $("amt").value="";$("note").value="";$("month").value=item.date.slice(0,7);$("fy").value=fyOf(item.date);weekStart=monday(item.date);day=item.date;render();$("status").textContent="已记下。"}
+  catch(err){$("status").textContent="保存失败，请再试一次。"}
+  $("save").disabled=false;
+};
+function ready(msg){$("save").disabled=false;$("status").textContent=msg;render()}
+const CONFIG={apiKey:"AIzaSyBW4gslKrqesdiPtD7zj5rGsX9R9M2zZ-o",authDomain:"ledger-3dc3c.firebaseapp.com",projectId:"ledger-3dc3c",storageBucket:"ledger-3dc3c.firebasestorage.app",messagingSenderId:"405911766071",appId:"1:405911766071:web:03096792a874e01e45abb2"};
+const SDK="https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+function show(logged){$("login").hidden=logged;document.querySelector("main").hidden=!logged}
+async function start(){
+  try{
+    const [A,U,F]=await Promise.all(["app","auth","firestore"].map(n=>import(SDK+n+".js")));
+    const app=A.initializeApp(CONFIG),auth=U.getAuth(app);
+    const db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+    let stops=[];
+    const fail=()=>{$("status").textContent="同步出错：请检查数据库规则（Rules）是否已发布。"};
+    $("login").onsubmit=async e=>{e.preventDefault();$("loginMsg").textContent="正在登录…";
+      try{await U.signInWithEmailAndPassword(auth,$("email").value.trim(),$("pw").value);$("pw").value="";$("loginMsg").textContent=""}
+      catch(x){$("loginMsg").textContent=x.code==="auth/network-request-failed"?"连不上网，请联网后再试。":"登录失败，请检查邮箱和密码。（"+x.code+"）"}};
+    $("logout").onclick=()=>U.signOut(auth);
+    U.onAuthStateChanged(auth,user=>{
+      stops.forEach(f=>f());stops=[];items=[];budgets={};show(!!user);
+      if(!user)return;
+      const entries=F.collection(db,"users",user.uid,"entries"),bref=F.doc(db,"users",user.uid,"settings","budget");
+      /* 离线时写入要等联网才会确认，所以这里不等待 */
+      store={add:async(id,x)=>{F.setDoc(F.doc(entries,id),x).catch(fail)},remove:async id=>{F.deleteDoc(F.doc(entries,id)).catch(fail)}};
+      saveBudget=()=>{F.setDoc(bref,{limits:budgets}).catch(fail)};
+      stops.push(F.onSnapshot(entries,{includeMetadataChanges:true},q=>{
+        items=q.docs.map(d=>({...d.data(),id:d.id}));
+        ready(q.metadata.hasPendingWrites?"⏳ 已存在本机，联网后自动同步。":q.metadata.fromCache?"📴 显示的是本机保存的数据。":"✅ 已同步。")},fail));
+      stops.push(F.onSnapshot(bref,d=>{budgets=d.data()?.limits||{};
+        [...$("budgetForm").querySelectorAll("input")].forEach((i,k)=>{i.value=budgets[CATS.out[k]]?budgets[CATS.out[k]]/100:""});render()},fail));
+    });
+  }catch(e){show(false);$("loginMsg").textContent="加载失败。第一次使用请联网后刷新页面。"}
+}
+function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
+for(let i=0;i<t.length;i++){const c=t[i];
+if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+else if(c==='"')q=true;else if(c===','){r.push(f);f=""}else if(c==='\n'){r.push(f);R.push(r);r=[];f=""}else if(c!=='\r')f+=c}
+r.push(f);R.push(r);return R.filter(x=>x.some(v=>v.trim()))}
+function isoDate(s){s=s.trim();let y,m,d,x;
+if(x=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))[,d,m,y]=x;
+else if(x=s.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{2,4})$/)){d=x[1];y=x[3];m="janfebmaraprmayjunjulaugsepoctnovdec".indexOf(x[2].toLowerCase())/3+1}
+else if(x=s.match(/^(\d{4})-(\d\d)-(\d\d)$/))[,y,m,d]=x;else return null;
+if(y.length===2)y="20"+y;if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;
+return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`}
+const RULES=[["餐饮",/woolworths|coles|aldi|iga\b|cafe|coffee|restaurant|mcdonald|kfc|uber ?eats|doordash|bakery|sushi/i],["交通",/opal|transport|uber|\bbp\b|ampol|shell|7-eleven|parking|linkt|toll/i],["购物",/kmart|target|big w|amazon|bunnings|myer|david jones|jb hi|ikea/i],["居住",/\brent\b|strata|energy|origin|\bagl\b|water|telstra|optus|internet|council/i],["娱乐",/netflix|spotify|cinema|hoyts|steam|disney/i],["医疗",/chemist|pharmacy|medical|dental|medicare|doctor/i]];
+const TRANSFER=/transfer|tfr\b|payment received|payment.*thank|bpay.*(amex|american express)|american express|credit card payment/i;
+function readBank(text){
+const R=parseCSV(text),h=R[0].map(v=>v.trim().toLowerCase()),col=(...n)=>h.findIndex(v=>n.includes(v));
+const d=col("date","transaction date"),n=col("narrative","details","description"),db=col("debit amount","debit"),cr=col("credit amount","credit"),am=col("amount");
+if(d<0||n<0||(am<0&&(db<0||cr<0)))return null;
+const num=v=>Math.round(parseFloat((v||"").replace(/[$, ]/g,""))*100)||0,seen={},out=[];let skipped=0;
+for(const r of R.slice(1)){const date=isoDate(r[d]||""),note=(r[n]||"").trim().replace(/\s+/g," ");
+/* 单一 Amount 列按 Amex 处理：正数为消费 */
+const v=am>=0?num(r[am]):Math.abs(num(r[db]))-Math.abs(num(r[cr]));
+if(!date||!v||TRANSFER.test(note)){skipped++;continue}
+const type=v>0?"out":"in",cents=Math.abs(v),k=[date,v,note].join("|");seen[k]=(seen[k]||0)+1;
+const hit=type==="out"&&RULES.find(x=>x[1].test(note));
+let z=5381;for(const c of k)z=(z*33+c.charCodeAt(0))>>>0;
+out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:hit?hit[0]:"其他"})}
+return {out,skipped}}
+let pending=[];
+$("csvBtn").onclick=()=>$("csv").click();
+$("csv").onchange=async e=>{
+  const f=e.target.files[0];if(!f||!store)return;
+  let res=null;try{res=readBank(await f.text())}catch(x){}
+  e.target.value="";$("csvOk").hidden=true;
+  if(!res){$("csvMsg").textContent="认不出这个文件的格式，请把表头那一行发给我。";return}
+  const have=new Set(items.map(i=>i.id));pending=res.out.filter(i=>!have.has(i.id));
+  const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
+  $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。`;
+  $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
+};
+$("csvOk").onclick=async()=>{
+  $("csvOk").hidden=true;let n=0;
+  try{for(const {id,...x} of pending){await store.add(id,x);n++}$("csvMsg").textContent=`已导入 ${n} 条。`;$("month").value=pending[0].date.slice(0,7);$("fy").value=fyOf(pending[0].date);render()}
+  catch(x){$("csvMsg").textContent=`导入了 ${n} 条后出错，请重新选择文件再试。`}
+};
+$("exportBtn").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:"application/json"}));a.download="账本备份-"+today+".json";a.click()};
+$("importBtn").onclick=()=>$("file").click();
+$("file").onchange=async e=>{try{
+  const a=JSON.parse(await e.target.files[0].text()).filter(i=>i&&typeof i.id==="string"&&Number.isInteger(i.cents)&&typeof i.date==="string"&&CATS[i.type]);
+  const all=new Map([...items,...a].map(i=>[i.id,i]));
+  const have=new Set(items.map(i=>i.id));
+  for(const {id,...x} of [...all.values()])if(!have.has(id))store.add(id,x);render();$("bk").textContent="已恢复 "+a.length+" 条记录。";
+}catch(err){$("bk").textContent="恢复失败，请选择导出的备份文件。"}e.target.value=""};
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
+setType("out");render();start();
+</script>
+</body>
+</html>
