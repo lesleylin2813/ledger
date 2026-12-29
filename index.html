@@ -56,6 +56,22 @@ main:not([hidden]){max-width:1440px;grid-template-columns:repeat(3,minmax(0,1fr)
 main:has(#acctPage:not([hidden])){max-width:1100px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"a c"}
 main:has(#acctPage:not([hidden])) #colB{display:none}
 }
+/* 手机：底部标签栏，一页只放一类内容 */
+#tabs{display:none}
+@media (max-width:819px){
+main{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+#tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+#tabs button{flex:1;border:0;background:none;padding:4px 0;font-size:.75rem;line-height:1.3;color:var(--mute)}
+#tabs button span{display:block;font-size:1.35rem}
+#tabs button[aria-current="page"]{color:var(--accent);font-weight:700;background:var(--bg)}
+main[data-tab="add"] [data-pg]:not([data-pg~="add"]),
+main[data-tab="list"] [data-pg]:not([data-pg~="list"]),
+main[data-tab="acct"]:not(.inacct) [data-pg]:not([data-pg~="acct"]),
+main[data-tab="acct"].inacct [data-pg]:not([data-pg~="inacct"]),
+main[data-tab="plan"] [data-pg]:not([data-pg~="plan"]),
+main[data-tab="import"] [data-pg]:not([data-pg~="import"]){display:none}
+main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
+}
 </style>
 </head>
 <body>
@@ -68,7 +84,7 @@ main:has(#acctPage:not([hidden])) #colB{display:none}
 </form>
 <main hidden>
 <div id="colA">
-<section id="acctPage" hidden>
+<section id="acctPage" data-pg="acct inacct" hidden>
   <button type="button" id="back">‹ 返回</button>
   <h2 id="acctTitle" style="margin:12px 0 0"></h2>
   <div class="big" id="acctBal"></div>
@@ -82,7 +98,7 @@ main:has(#acctPage:not([hidden])) #colB{display:none}
   </details>
   <small id="acctMsg"></small>
 </section>
-<section>
+<section id="sum" data-pg="add list inacct">
   <select id="acctFilter" hidden></select>
   <div class="row"><button type="button" data-v="d" aria-pressed="false">Day</button><button type="button" data-v="w" aria-pressed="false">Week</button><button type="button" data-v="m" aria-pressed="true">Month</button><button type="button" data-v="y" aria-pressed="false">FY</button></div>
   <input type="month" id="month" aria-label="月份">
@@ -92,7 +108,7 @@ main:has(#acctPage:not([hidden])) #colB{display:none}
   <div class="big" id="bal">$0.00</div>
   <div class="line"><span class="in" id="inc"></span><span class="out" id="exp"></span></div>
 </section>
-<form id="form">
+<form id="form" data-pg="add">
   <div class="row"><button type="button" data-t="out" aria-pressed="true">💸 支出</button><button type="button" data-t="in" aria-pressed="false">💰 收入</button><button type="button" data-t="tr" aria-pressed="false">🔁 转账</button></div>
   <small id="fromLabel" hidden>从</small><div id="acctChips" class="chips" role="group" aria-label="账户"></div><select id="acct" hidden></select>
   <div id="toBox" hidden><small>转到</small><div id="toChips" class="chips" role="group" aria-label="转入账户"></div></div><select id="toAcct" hidden></select>
@@ -106,24 +122,25 @@ main:has(#acctPage:not([hidden])) #colB{display:none}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 </div>
 <div id="colB">
-<section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
+<section id="acctSection" data-pg="acct"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
-<section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
-<section id="recSection"><strong>每月固定支出</strong><div id="recList"></div><details><summary>添加固定支出</summary>
+<section id="budget" data-pg="plan"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
+<section id="recSection" data-pg="plan"><strong>每月固定支出</strong><div id="recList"></div><details><summary>添加固定支出</summary>
 <div class="row"><input id="recName" placeholder="名称，如 房贷" maxlength="30"><input id="recAmt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额"></div>
 <div class="row"><input id="recDay" type="number" min="1" max="31" inputmode="numeric" placeholder="每月几号扣"><select id="recCat" aria-label="类目"></select></div>
 <div class="row"><select id="recAcct" aria-label="扣款账户"></select><input id="recFrom" type="month" aria-label="从哪个月开始"></div>
 <div class="row"><button type="button" class="primary" id="recAdd">添加</button></div></details><small id="recMsg"></small></section>
 </div>
 <div id="colC">
-<section id="stats"></section>
-<section id="months" hidden></section>
-<section id="list"></section>
-<section><div class="row"><button type="button" id="exportBtn">导出备份</button><button type="button" id="importBtn">恢复备份</button></div><input type="file" id="file" accept=".json" hidden><small id="bk">账目会同步到你的云端账本，建议偶尔导出备份。</small> <button type="button" id="logout">退出登录</button><small></small></section>
+<section id="stats" data-pg="list inacct"></section>
+<section id="months" data-pg="list inacct" hidden></section>
+<section id="list" data-pg="list inacct"></section>
+<section data-pg="import"><div class="row"><button type="button" id="exportBtn">导出备份</button><button type="button" id="importBtn">恢复备份</button></div><input type="file" id="file" accept=".json" hidden><small id="bk">账目会同步到你的云端账本，建议偶尔导出备份。</small> <button type="button" id="logout">退出登录</button><small></small></section>
 </div>
+<nav id="tabs" aria-label="页面"><button type="button" data-tab="add"><span aria-hidden="true">✏️</span>记账</button><button type="button" data-tab="list"><span aria-hidden="true">📒</span>明细</button><button type="button" data-tab="acct"><span aria-hidden="true">💳</span>账户</button><button type="button" data-tab="plan"><span aria-hidden="true">🎯</span>计划</button><button type="button" data-tab="import"><span aria-hidden="true">📥</span>导入</button></nav>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -215,7 +232,7 @@ function render(){
   $("prev").setAttribute("aria-label",dy?"前一天":"上一周");$("next").setAttribute("aria-label",dy?"后一天":"下一周");
   $("weekName").textContent=dy?(day===today?"今天 ":"")+day:weekStart.slice(5)+" 至 "+weekEnd.slice(5)+"（"+weekEnd.slice(0,4)+"）";
   $("balLabel").textContent=dy?"当日结余":yr?"财年结余":wk?"本周结余":"本月结余";
-  accountsUI();drawRec();$("recSection").hidden=!!openAcct;
+  accountsUI();drawRec();document.querySelector("main").classList.toggle("inacct",!!openAcct);$("recSection").hidden=!!openAcct;
   const m=items.filter(inAcct).filter(i=>yr?fyOf(i.date)===cur:wk?i.date>=weekStart&&i.date<=weekEnd:dy?i.date===day:i.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
   let inc=0,exp=0;const by={};
   m.forEach(i=>{if(i.type==="in")inc+=i.cents;else if(i.type==="out"){exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
@@ -576,6 +593,14 @@ $("file").onchange=async e=>{try{
 }catch(err){$("bk").textContent="恢复失败，请选择导出的备份文件。"}e.target.value=""};
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
 applyCats();render();start();
+
+/* 手机底部标签栏 */
+function goTab(t){const m=document.querySelector("main");m.dataset.tab=t;
+  document.querySelectorAll("#tabs button").forEach(b=>b.dataset.tab===t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  if(t!=="acct"&&openAcct)showAcct("");scrollTo(0,0)}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{if(b.dataset.tab==="acct"&&openAcct)showAcct("");goTab(b.dataset.tab)});
+goTab("add");
+$("form").addEventListener("submit",()=>setTimeout(()=>{if($("amt").value)return;const b=$("save"),t=b.textContent;if(t.startsWith("✅"))return;b.textContent="✅ 记好了";setTimeout(()=>{b.textContent=t},1200)},30));
 </script>
 </body>
 </html>
