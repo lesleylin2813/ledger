@@ -61,8 +61,8 @@ details .row button{flex:none;white-space:nowrap}
   <div class="line"><span class="in" id="inc"></span><span class="out" id="exp"></span></div>
 </section>
 <form id="form">
-  <div class="row"><button type="button" data-t="out" aria-pressed="true">💸 支出</button><button type="button" data-t="in" aria-pressed="false">💰 收入</button></div>
-  <div class="row"><select id="acct" aria-label="账户"></select></div>
+  <div class="row"><button type="button" data-t="out" aria-pressed="true">💸 支出</button><button type="button" data-t="in" aria-pressed="false">💰 收入</button><button type="button" data-t="tr" aria-pressed="false">🔁 转账</button></div>
+  <div class="row"><select id="acct" aria-label="账户"></select><select id="toAcct" aria-label="转入账户" hidden></select></div>
   <div class="cats" id="cats" role="group" aria-label="分类"></div><input type="hidden" id="cat">
   <div class="row"><input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额" required></div>
   <div class="row"><input id="date" type="date" required aria-label="日期"><input id="note" placeholder="备注（可不填）" maxlength="60"></div>
@@ -71,10 +71,10 @@ details .row button{flex:none;white-space:nowrap}
 </form>
 <section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><select id="csvAcct" aria-label="账单属于哪个账户" style="margin-bottom:8px"></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button></section>
 <section><strong>我的账户</strong><div id="acctList"></div>
-<details><summary>添加账户、校对余额</summary>
+<details><summary>添加或移除账户、校对余额</summary>
 <div class="row"><input id="newAcct" placeholder="新账户名，如 CBA 储蓄" maxlength="20"><button type="button" id="addAcct">添加</button></div>
 <div class="row"><select id="balAcct" aria-label="要校对的账户"></select><input id="realBal" type="number" step="0.01" inputmode="decimal" placeholder="现在实际余额"><button type="button" id="setBal">保存</button></div>
-<small>信用卡有欠款就填负数，如 -500。</small> <button type="button" id="delAcct">删除所选账户</button><small id="acctMsg"></small></details></section>
+<small>信用卡有欠款就填负数，如 -500。</small> <button type="button" id="delAcct">移除所选账户</button><small id="acctMsg"></small></details></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
 <section id="stats"></section>
 <section id="months" hidden></section>
@@ -83,8 +83,8 @@ details .row button{flex:none;white-space:nowrap}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const CATS={out:["餐饮","交通","购物","居住","娱乐","医疗","其他"],in:["工资","奖金","理财","其他"]};
-const ICON={餐饮:"🍜",交通:"🚌",购物:"🛍️",居住:"🏠",娱乐:"🎮",医疗:"💊",工资:"💼",奖金:"🎁",理财:"🌱",其他:"✨"};
+const CATS={tr:["转账"],out:["餐饮","交通","购物","居住","娱乐","医疗","其他"],in:["工资","奖金","理财","其他"]};
+const ICON={转账:"🔁",餐饮:"🍜",交通:"🚌",购物:"🛍️",居住:"🏠",娱乐:"🎮",医疗:"💊",工资:"💼",奖金:"🎁",理财:"🌱",其他:"✨"};
 const tag=c=>(ICON[c]||"✨")+" "+c;
 let view="m",type="out",items=[],store=null;
 const pad=n=>String(n).padStart(2,"0");
@@ -94,7 +94,7 @@ const money=c=>(c<0?"-":"")+"$"+(Math.abs(c)/100).toFixed(2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function pick(c){$("cat").value=c;[...$("cats").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===c))}
 function setType(t){type=t;document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("cats").replaceChildren(...CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus()};return b}));pick(CATS[t][0])}
+  $("cats").replaceChildren(...CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus()};return b}));pick(CATS[t][0]);$("cats").hidden=$("toAcct").hidden=false;$("cats").hidden=t==="tr";$("toAcct").hidden=t!=="tr"}
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
 const monday=s=>{const [y,m,d]=s.split("-").map(Number);return addDays(s,-((new Date(y,m-1,d).getDay()+6)%7))};
@@ -134,7 +134,7 @@ function render(){
   accountsUI();
   const m=items.filter(inAcct).filter(i=>yr?fyOf(i.date)===cur:wk?i.date>=weekStart&&i.date<=weekEnd:dy?i.date===day:i.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
   let inc=0,exp=0;const by={};
-  m.forEach(i=>{if(i.type==="in")inc+=i.cents;else{exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
+  m.forEach(i=>{if(i.type==="in")inc+=i.cents;else if(i.type==="out"){exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
   $("bal").textContent=money(inc-exp);$("inc").textContent="收入 "+money(inc);$("exp").textContent="支出 "+money(exp);
   const s=$("stats");s.replaceChildren(el("strong","支出分类"));
   Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
@@ -144,30 +144,31 @@ function render(){
   const t=$("months");t.hidden=!yr&&!wk;t.replaceChildren(el("strong",yr?"每月收支":"每天收支"));
   if(wk)for(let k=0;k<7;k++){
     const key=addDays(weekStart,k);let a=0,b=0;
-    m.forEach(i=>{if(i.date===key){if(i.type==="in")a+=i.cents;else b+=i.cents}});
+    m.forEach(i=>{if(i.date===key){if(i.type==="in")a+=i.cents;else if(i.type==="out")b+=i.cents}});
     const h=el("div",null,"line");h.append(el("span","周"+"一二三四五六日"[k]+" "+key.slice(5)),el("span","+"+money(a),"in"),el("span","-"+money(b),"out"));t.append(h)}
   if(yr)for(let k=0;k<12;k++){
     const mon=(k+6)%12+1,key=`${mon>6?cur:cur+1}-${pad(mon)}`;let a=0,b=0;
-    m.forEach(i=>{if(i.date.startsWith(key)){if(i.type==="in")a+=i.cents;else b+=i.cents}});
+    m.forEach(i=>{if(i.date.startsWith(key)){if(i.type==="in")a+=i.cents;else if(i.type==="out")b+=i.cents}});
     const h=el("div",null,"line");h.append(el("span",key),el("span","+"+money(a),"in"),el("span","-"+money(b),"out"));t.append(h)}
   const l=$("list");l.replaceChildren(el("strong","明细"));
   if(!m.length)l.append(el("div",word+"没有记录。"));
   m.forEach(i=>{
-    const r=el("div",null,"item"),d=el("div");d.append(el("div",tag(i.cat)+(i.note?" "+i.note:"")),el("small",i.date));
+    const r=el("div",null,"item"),d=el("div");d.append(el("div",(i.type==="tr"?`🔁 ${i.acct} → ${i.to}`:tag(i.cat))+(i.note?" "+i.note:"")),el("small",i.date));
     const del=el("button","删除");
     del.onclick=async()=>{if(del.textContent==="删除"){del.textContent="确认删除";return}
       try{await store.remove(i.id)}catch(e){$("status").textContent="删除失败，请再试一次。"}};
     const who=el("select");who.style.cssText="width:auto;font-size:.8rem;padding:2px 6px";who.setAttribute("aria-label","这笔账的账户");
-    fill(who,[["","未指定"],...acctNames().map(n=>[n,n])]);who.value=i.acct||"";
+    fill(who,[["","未指定"],...[...new Set([...acctNames(),...(i.acct?[i.acct]:[])])].map(n=>[n,n])]);who.value=i.acct||"";
     who.onchange=()=>{const {id,...x}=i;store.add(id,{...x,acct:who.value}).catch(()=>{$("status").textContent="修改失败，请再试一次。"})};
-    d.append(who);
-    r.append(d,el("span",(i.type==="in"?"+":"-")+money(i.cents),i.type),del);l.append(r)});
+    if(i.type!=="tr")d.append(who);
+    r.append(d,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type),del);l.append(r)});
 }
 $("month").onchange=render;$("fy").onchange=render;
 $("form").onsubmit=async e=>{
   e.preventDefault();
   const cents=Math.round(parseFloat($("amt").value)*100);if(!(cents>0))return;
-  const item={type,cents,acct:$("acct").value,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
+  if(type==="tr"&&(!$("toAcct").value||$("toAcct").value===$("acct").value)){$("status").textContent="请选两个不同的账户。";return}
+  const item={...(type==="tr"?{to:$("toAcct").value}:{}),type,cents,acct:$("acct").value,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
   $("save").disabled=true;
   try{await store.add(Date.now().toString(36)+Math.random().toString(36).slice(2,6),item);
     $("amt").value="";$("note").value="";$("month").value=item.date.slice(0,7);$("fy").value=fyOf(item.date);weekStart=monday(item.date);day=item.date;render();$("status").textContent="已记下。"}
@@ -210,32 +211,41 @@ async function start(){
 const DEFAULT_ACCTS=()=>["Westpac","麦考瑞","Amex","现金"].map(name=>({name,open:null}));
 let accounts=DEFAULT_ACCTS(),saveAccounts=()=>{try{localStorage.setItem("accounts",JSON.stringify(accounts))}catch(e){}};
 try{const a=JSON.parse(localStorage.getItem("accounts"));if(Array.isArray(a))accounts=a}catch(e){}
-const inAcct=i=>{const f=$("acctFilter").value;return !f||(f==="__none"?!i.acct:i.acct===f)};
-const acctNames=()=>[...new Set([...accounts.map(a=>a.name),...items.map(i=>i.acct).filter(Boolean)])];
-const netOf=n=>items.reduce((t,i)=>i.acct===n?t+(i.type==="in"?i.cents:-i.cents):t,0);
+const inAcct=i=>{const f=$("acctFilter").value;return !f||(f==="__none"?!i.acct:i.acct===f||i.to===f)};
+const acctNames=()=>{const gone=new Set(accounts.filter(a=>a.hidden).map(a=>a.name));
+  return [...new Set([...accounts.map(a=>a.name),...items.flatMap(i=>[i.acct,i.to]).filter(Boolean)])].filter(n=>!gone.has(n))};
+function move(n,step){const names=acctNames(),k=names.indexOf(n),j=k+step;if(j<0||j>=names.length)return;
+  [names[k],names[j]]=[names[j],names[k]];
+  accounts=[...names.map(x=>accounts.find(a=>a.name===x)||{name:x,open:null}),...accounts.filter(a=>a.hidden)];saveAccounts();render()}
+const netOf=n=>items.reduce((t,i)=>{if(i.to===n)t+=i.cents;if(i.acct===n)t+=i.type==="in"?i.cents:-i.cents;return t},0);
 function fill(sel,pairs){const old=sel.value;sel.replaceChildren(...pairs.map(([v,t])=>{const o=el("option",t);o.value=v;return o}));if(pairs.some(x=>x[0]===old))sel.value=old}
 function accountsUI(){
   const names=acctNames(),pairs=names.map(n=>[n,"💳 "+n]),loose=items.some(i=>!i.acct);
   fill($("acctFilter"),[["","全部账户"],...pairs,...(loose?[["__none","未指定账户"]]:[])]);
-  fill($("acct"),pairs);fill($("csvAcct"),pairs);fill($("balAcct"),pairs);
+  fill($("acct"),pairs);fill($("toAcct"),pairs.map(([v,t])=>[v,"转到 "+t]));fill($("csvAcct"),pairs);fill($("balAcct"),pairs);
   const list=$("acctList");list.replaceChildren();
   const mon=today.slice(0,7);let total=0,known=0;
   names.forEach(n=>{const a=accounts.find(x=>x.name===n),has=a&&a.open!=null,bal=has?a.open+netOf(n):0;if(has){total+=bal;known++}
-    let inc=0,out=0;items.forEach(i=>{if(i.acct===n&&i.date.startsWith(mon)){if(i.type==="in")inc+=i.cents;else out+=i.cents}});
+    let inc=0,out=0;items.forEach(i=>{if(i.acct===n&&i.date.startsWith(mon)){if(i.type==="in")inc+=i.cents;else if(i.type==="out")out+=i.cents}});
     const r=el("div",null,"item"),d=el("div");d.append(el("div","💳 "+n),el("small",`本月 收 ${money(inc)} · 支 ${money(out)}`));
     const see=el("button","查看");see.type="button";see.onclick=()=>{$("acctFilter").value=n;render();scrollTo({top:0,behavior:"smooth"})};
-    r.append(d,el("strong",has?money(bal):"余额未设",has&&bal<0?"out":""),see);list.append(r)});
+    const arrows=el("span");[["↑",-1,"上移"],["↓",1,"下移"]].forEach(([t,step,label])=>{const b=el("button",t);b.type="button";b.setAttribute("aria-label",label+" "+n);b.style.padding="4px 9px";b.onclick=()=>move(n,step);arrows.append(b)});
+    r.append(arrows,d,el("strong",has?money(bal):"余额未设",has&&bal<0?"out":""),see);list.append(r)});
   if(known)list.append(el("div",`已设余额的 ${known} 个账户合计 ${money(total)}`));
 }
 $("acctFilter").onchange=()=>{const f=$("acctFilter").value;if(f&&f!=="__none")$("acct").value=f;render()};
 $("addAcct").onclick=()=>{const n=$("newAcct").value.trim();if(!n||n==="__none")return;
   if(acctNames().includes(n)){$("acctMsg").textContent="已经有这个账户了。";return}
-  accounts.push({name:n,open:null});saveAccounts();$("newAcct").value="";$("acctMsg").textContent="已添加 "+n;render()};
+  const old=accounts.find(a=>a.name===n);if(old)delete old.hidden;else accounts.push({name:n,open:null});saveAccounts();$("newAcct").value="";$("acctMsg").textContent="已添加 "+n;render()};
 $("setBal").onclick=()=>{const n=$("balAcct").value,v=Math.round(parseFloat($("realBal").value)*100);if(!n||!Number.isFinite(v))return;
   let a=accounts.find(x=>x.name===n);if(!a)accounts.push(a={name:n,open:null});a.open=v-netOf(n);saveAccounts();$("realBal").value="";$("acctMsg").textContent="余额已保存。";render()};
-$("delAcct").onclick=()=>{const n=$("balAcct").value;
-  if(items.some(i=>i.acct===n)){$("acctMsg").textContent="这个账户里还有记录，不能删除。";return}
-  accounts=accounts.filter(a=>a.name!==n);saveAccounts();$("acctMsg").textContent="已删除 "+n;render()};
+$("delAcct").onclick=()=>{const n=$("balAcct").value,btn=$("delAcct");if(!n)return;
+  if(btn.dataset.n!==n){btn.dataset.n=n;btn.textContent="确认移除 "+n;return}
+  delete btn.dataset.n;btn.textContent="移除所选账户";
+  const used=items.some(i=>i.acct===n||i.to===n),a=accounts.find(x=>x.name===n);
+  if(used){if(a)a.hidden=true;else accounts.push({name:n,open:null,hidden:true})}else accounts=accounts.filter(x=>x.name!==n);
+  saveAccounts();$("acctMsg").textContent="已移除 "+n+(used?"，原有记录仍保留。":"");render()};
+$("balAcct").onchange=()=>{delete $("delAcct").dataset.n;$("delAcct").textContent="移除所选账户"};
 function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
 for(let i=0;i<t.length;i++){const c=t[i];
 if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
