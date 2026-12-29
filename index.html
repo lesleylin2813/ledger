@@ -96,7 +96,7 @@ details .row button{flex:none;white-space:nowrap}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button></section>
+<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button> <button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 <section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
@@ -428,7 +428,7 @@ function parseShot(words,W,fallbackDate){
   close();return out.map(({top,last,...x})=>x);
 }
 
-let ocr=null,shots=[];
+let ocr=null,shots=[],shotRun=0;
 function loadOCR(){return ocr||(ocr=(async()=>{
   if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=ok;s.onerror=()=>{s.remove();no(new Error("load"))};document.head.append(s)});
   const w=await Tesseract.createWorker("eng");await w.setParameters({tessedit_pageseg_mode:"11"});return w})().catch(x=>{ocr=null;throw x}))}
@@ -461,17 +461,21 @@ function drawShots(){
     return shotEl("div",{className:"shot"},shotEl("label",{},on,shotEl("span",{textContent:s.note||"（没认出名称）"}),shotEl("b",{className:s.type,textContent:(s.type==="out"?"-":"+")+money(s.cents)})),sel,shotEl("small",{textContent:tips.join(" · ")}))}));
   shotBtn();
 }
-function shotBtn(){const n=shots.filter(s=>s.on).length;$("shotOk").hidden=!shots.length;$("shotOk").disabled=!n;$("shotOk").textContent=`记下勾选的 ${n} 条`}
+function shotBtn(){const n=shots.filter(s=>s.on).length;$("shotOk").hidden=$("shotCancel").hidden=!shots.length;$("shotOk").disabled=!n;$("shotOk").textContent=`记下勾选的 ${n} 条`}
 function clearShots(){shots=[];$("shotList").replaceChildren();shotBtn()}
 $("shotBtn").onclick=()=>$("shot").click();
+/* 传错图时丢掉识别结果；识别中途取消则忽略之后返回的结果 */
+$("shotCancel").onclick=()=>{shotRun++;clearShots();$("shotMsg").textContent="已取消，什么都没记。可以重新选图片。"};
 $("shot").onchange=async e=>{
   const files=[...e.target.files];e.target.value="";if(!files.length||!store)return;
-  clearShots();$("csvOk").hidden=true;const msg=$("shotMsg");
+  clearShots();$("csvOk").hidden=true;const msg=$("shotMsg"),run=++shotRun;$("shotCancel").hidden=false;
   msg.textContent="正在识别…第一次使用要联网下载识别组件，请稍等。";
   try{
     const w=await loadOCR(),all=new Map();
+    if(run!==shotRun)return;
     for(const f of files){
       const bmp=await createImageBitmap(f),{data}=await w.recognize(f);
+      if(run!==shotRun)return;
       const words=data.words.map(x=>({t:x.text,...x.bbox}));
       const taken=new Date(Math.min(f.lastModified||Date.now(),Date.now())).toLocaleDateString("sv");
       /* 多张截图有重叠时只算一次；同一张里的两笔相同交易都保留 */
@@ -481,11 +485,11 @@ $("shot").onchange=async e=>{
     shots=[...all.values()].flat().map(s=>({...s,note:s.note.slice(0,60),kind:s.type}));
     markShots();drawShots();
     msg.textContent=shots.length?`认出 ${shots.length} 条，记到 ${$("csvAcct").value}。请对照截图核对金额和日期。`:"没认出交易。请截流水列表页面，保留日期和金额。";
-  }catch(x){msg.textContent="识别失败。第一次使用需要联网，请连网后再试。"}
+  }catch(x){if(run!==shotRun)return;$("shotCancel").hidden=true;msg.textContent="识别失败。第一次使用需要联网，请连网后再试。"}
 };
 $("shotOk").onclick=async()=>{
   const acct=$("csvAcct").value,list=shots.filter(s=>s.on&&s.date),stamp=Date.now().toString(36);
-  $("shotOk").hidden=true;
+  $("shotOk").hidden=$("shotCancel").hidden=true;
   try{for(const [k,s] of list.entries()){
     const x={cents:s.cents,date:s.date,note:s.note};
     if(s.kind.startsWith("tr:")){const other=s.kind.slice(3);Object.assign(x,{type:"tr",cat:"转账",acct:s.type==="out"?acct:other,to:s.type==="out"?other:acct});
