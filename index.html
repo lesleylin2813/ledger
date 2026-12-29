@@ -125,7 +125,7 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
 <section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 </div>
 <div id="colB">
-<section id="acctSection" data-pg="acct"><strong>我的账户</strong><div id="acctList"></div>
+<section id="acctSection" data-pg="acct"><div class="line" style="align-items:center"><strong>我的账户</strong><button type="button" id="sortBtn">⇅ 排序</button></div><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget" data-pg="plan"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
 <section id="recSection" data-pg="plan"><strong>每月固定支出</strong><div id="recList"></div><details><summary>添加固定支出</summary>
@@ -345,6 +345,7 @@ function setIcon(v){let a=accounts.find(x=>x.name===openAcct);
 function chips(box,sel,after){$(box).replaceChildren(...acctNames().map(n=>{const b=el("button");b.type="button";b.setAttribute("aria-pressed",$(sel).value===n);b.append(iconEl(iconOf(n)),n);
   b.onclick=()=>{if($(sel).value===n)return;$(sel).value=n;if(after)after();chips(box,sel,after)};return b}))}
 function drawChips(){chips("acctChips","acct");chips("toChips","toAcct");chips("csvChips","csvAcct",()=>$("csvAcct").onchange())}
+let sorting=false;
 function accountsUI(){
   const names=acctNames(),pairs=names.map(n=>[n,(iconOf(n).startsWith("card:")?"💳":iconOf(n))+" "+n]),loose=items.some(i=>!i.acct);
   if(openAcct&&!(openAcct==="__none"?loose:names.includes(openAcct)))openAcct="";
@@ -360,7 +361,12 @@ function accountsUI(){
     $("moveUp").disabled=names.indexOf(openAcct)===0;$("moveDown").disabled=names.indexOf(openAcct)===names.length-1}
   const list=$("acctList");list.replaceChildren();let total=0,known=0;
   const row=(key,label,right,neg)=>{const r=el("button");r.type="button";r.className="item acctRow";
-    const name=el("div");if(key!=="__none")name.append(iconEl(iconOf(key))," ");name.append(label);r.append(name,el("strong",right,neg?"out":""),el("span","›"));r.onclick=()=>showAcct(key);list.append(r)};
+    const name=el("div");if(key!=="__none")name.append(iconEl(iconOf(key))," ");name.append(label);
+    if(sorting&&key!=="__none"){const line=el("div",null,"item acctRow"),k=names.indexOf(key);line.append(name);name.style.flex="1";
+      for(const [t,step,off,say] of [["▲",-1,k===0,"上移"],["▼",1,k===names.length-1,"下移"]]){const b=el("button",t);b.type="button";b.disabled=off;b.setAttribute("aria-label",key+" "+say);b.onclick=()=>move(key,step);line.append(b)}
+      list.append(line);return}
+    r.append(name,el("strong",right,neg?"out":""),el("span","›"));r.onclick=()=>showAcct(key);list.append(r)};
+  $("sortBtn").textContent=sorting?"✓ 完成":"⇅ 排序";$("sortBtn").onclick=()=>{sorting=!sorting;render()};
   names.forEach(n=>{const bal=balOf(n);if(bal!=null){total+=bal;known++}row(n,n,bal==null?"余额未设":money(bal),bal<0)});
   if(loose)row("__none","未指定账户","",false);
   if(known>1)list.append(el("div",`合计 ${money(total)}`));
