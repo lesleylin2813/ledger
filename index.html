@@ -108,6 +108,7 @@ dialog button{width:100%;box-sizing:border-box;margin-top:8px}
 .catRow button{flex:none;width:40px;height:44px;padding:0}
 .pager{display:flex;justify-content:center;align-items:center;gap:16px;margin:4px 0}
 #monthRow>button{flex:none;width:48px}#monthRow>input{flex:1;min-width:0;width:0;text-align:center}
+.calTitle{display:block;text-align:center;font-size:1.15rem;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -299,7 +300,7 @@ function drawCal(list){
     b.setAttribute("aria-label",`${date} 支出 ${money(v?v.out:0)} 收入 ${money(v?v.in:0)}`);
     b.append(el("b",n),el("span",v&&v.out?"-"+short(v.out):"","out"),el("span",v&&v.in?"+"+short(v.in):"","in"));
     b.onclick=()=>{calDay=date;drawCal(list)};grid.append(b)}
-  box.replaceChildren(el("strong","日历"),grid);
+  box.replaceChildren(el("strong",`${y}年${mo}月`,"calTitle"),grid);
   if(calDay){const mine=list.filter(i=>i.date===calDay),v=sum[calDay]||{in:0,out:0};
     const head=el("div",null,"line");head.append(el("span",calDay),el("span","+"+money(v.in),"in"),el("span","-"+money(v.out),"out"));box.append(head);
     if(!mine.length)box.append(el("small","这一天没有记录。"));
