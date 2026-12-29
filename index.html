@@ -71,9 +71,10 @@ details .row button{flex:none;white-space:nowrap}
 </form>
 <section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><select id="csvAcct" aria-label="账单属于哪个账户" style="margin-bottom:8px"></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button></section>
 <section><strong>我的账户</strong><div id="acctList"></div>
-<details><summary>添加或移除账户、校对余额</summary>
+<details><summary>添加、重命名、移除账户和校对余额</summary>
 <div class="row"><input id="newAcct" placeholder="新账户名，如 CBA 储蓄" maxlength="20"><button type="button" id="addAcct">添加</button></div>
 <div class="row"><select id="balAcct" aria-label="要校对的账户"></select><input id="realBal" type="number" step="0.01" inputmode="decimal" placeholder="现在实际余额"><button type="button" id="setBal">保存</button></div>
+<div class="row"><input id="renameTo" placeholder="所选账户的新名称" maxlength="20"><button type="button" id="renameBtn">重命名</button></div>
 <small>信用卡有欠款就填负数，如 -500。</small> <button type="button" id="delAcct">移除所选账户</button><small id="acctMsg"></small></details></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
 <section id="stats"></section>
@@ -246,6 +247,16 @@ $("delAcct").onclick=()=>{const n=$("balAcct").value,btn=$("delAcct");if(!n)retu
   if(used){if(a)a.hidden=true;else accounts.push({name:n,open:null,hidden:true})}else accounts=accounts.filter(x=>x.name!==n);
   saveAccounts();$("acctMsg").textContent="已移除 "+n+(used?"，原有记录仍保留。":"");render()};
 $("balAcct").onchange=()=>{delete $("delAcct").dataset.n;$("delAcct").textContent="移除所选账户"};
+$("renameBtn").onclick=async()=>{const old=$("balAcct").value,n=$("renameTo").value.trim(),msg=$("acctMsg");
+  if(!old||!n||n===old||n==="__none")return;
+  if(acctNames().includes(n)||accounts.some(a=>a.name===n)||items.some(i=>i.acct===n||i.to===n)){msg.textContent="这个名称已经用过了。";return}
+  const hit=items.filter(i=>i.acct===old||i.to===old),order=acctNames();
+  accounts=[...order.map(x=>{const a=accounts.find(v=>v.name===x)||{name:x,open:null};return x===old?{...a,name:n}:a}),...accounts.filter(a=>a.hidden)];
+  saveAccounts();
+  try{for(const {id,...x} of hit)await store.add(id,{...x,...(x.acct===old?{acct:n}:{}),...(x.to===old?{to:n}:{})})}
+  catch(e){msg.textContent="部分记录没有改成功，请刷新后检查。";return}
+  render();$("balAcct").value=n;
+  $("renameTo").value="";msg.textContent=`已把 ${old} 改名为 ${n}。`};
 function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
 for(let i=0;i<t.length;i++){const c=t[i];
 if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
@@ -282,7 +293,8 @@ $("csv").onchange=async e=>{
   e.target.value="";$("csvOk").hidden=true;
   if(!res){$("csvMsg").textContent="认不出这个文件的格式，请把表头那一行发给我。";return}
   const have=new Set(items.map(i=>i.id));const acct=$("csvAcct").value,rows=res.out.map(i=>({...i,acct,id:i.id+"-"+encodeURIComponent(acct)}));
-  pending=rows.filter(i=>!have.has(i.id));
+  const key=i=>(String(i.id).match(/^csv-\d{4}-\d\d-\d\d-\d+-[0-9a-z]+-\d+/)||[i.id])[0]+"|"+(i.acct||""),had=new Set(items.map(key));
+  pending=rows.filter(i=>!had.has(key(i)));
   const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
   $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。`;
   $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
