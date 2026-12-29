@@ -100,7 +100,7 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
   </details>
   <small id="acctMsg"></small>
 </section>
-<section id="impSection" data-pg="inacct" hidden><div class="row"><button type="button" id="csvBtn">📄 导入这个账户的账单（CSV）</button></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section id="impSection" data-pg="inacct" hidden><div class="row"><button type="button" id="csvBtn">📄 导入这个账户的账单（CSV）</button></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex、HSBC。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 <section id="sum" data-pg="add list inacct">
   <select id="acctFilter" hidden></select>
   <div class="row"><button type="button" data-v="d" aria-pressed="false">Day</button><button type="button" data-v="w" aria-pressed="false">Week</button><button type="button" data-v="m" aria-pressed="true">Month</button><button type="button" data-v="y" aria-pressed="false">FY</button></div>
@@ -330,7 +330,7 @@ const netOf=n=>items.reduce((t,i)=>{if(i.to===n)t+=i.cents;if(i.acct===n)t+=i.ty
 function fill(sel,pairs){const old=sel.value;sel.replaceChildren(...pairs.map(([v,t])=>{const o=el("option",t);o.value=v;return o}));if(pairs.some(x=>x[0]===old))sel.value=old}
 let openAcct="";
 /* 换账户时丢掉没确认的导入，避免记到别的账户 */
-function resetImport(){pending=[];$("csvOk").hidden=true;$("csvMsg").textContent="支持 Westpac、麦考瑞、Amex。";shotRun++;clearShots();$("shotMsg").textContent="图片只在本机识别，不上传。";}
+function resetImport(){pending=[];$("csvOk").hidden=true;$("csvMsg").textContent="支持 Westpac、麦考瑞、Amex、HSBC。";shotRun++;clearShots();$("shotMsg").textContent="图片只在本机识别，不上传。";}
 function showAcct(n){if(n!==openAcct)resetImport();openAcct=n;if(n&&n!=="__none")$("acct").value=n;
   $("acctMsg").textContent="";$("renameTo").value="";$("realBal").value="";$("acctSettings").open=false;
   delete $("delAcct").dataset.n;$("delAcct").textContent="移除这个账户";render();scrollTo(0,0)}
@@ -454,22 +454,27 @@ else if(x=s.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{2,4})$/)){d=x[1];y=x
 else if(x=s.match(/^(\d{4})-(\d\d)-(\d\d)$/))[,y,m,d]=x;else return null;
 if(y.length===2)y="20"+y;if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;
 return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`}
-const RULES=[["买菜",/woolworths|coles|aldi|iga\b/i],["咖啡奶茶",/cafe|coffee|starbucks|gong cha|chatime/i],["加油",/ampol|\bbp\b|shell|caltex|7-eleven/i],["水电网",/origin|\bagl\b|water|telstra|optus|internet|broadband|energy/i],["订阅",/netflix|spotify|disney|apple\.com/i],["餐饮",/woolworths|coles|aldi|iga\b|cafe|coffee|restaurant|mcdonald|kfc|uber ?eats|doordash|bakery|sushi/i],["交通",/opal|transport|uber|\bbp\b|ampol|shell|7-eleven|parking|linkt|toll/i],["购物",/kmart|target|big w|amazon|bunnings|myer|david jones|jb hi|ikea/i],["居住",/\brent\b|strata|energy|origin|\bagl\b|water|telstra|optus|internet|council/i],["娱乐",/netflix|spotify|cinema|hoyts|steam|disney/i],["医疗",/chemist|pharmacy|medical|dental|medicare|doctor/i]];
+const RULES=[["咖啡奶茶",/molly tea|top tea|lemon tea/i],["买菜",/\bww metro|costco|supermarket|\bmart\b|seafood|meat place/i],["医疗",/\bcwh\b/i],["交通",/paystay/i],["美妆",/mecca|sephora/i],["买菜",/woolworths|coles|aldi|iga\b/i],["咖啡奶茶",/cafe|coffee|starbucks|gong cha|chatime/i],["加油",/ampol|\bbp\b|shell|caltex|7-eleven/i],["水电网",/origin|\bagl\b|water|telstra|optus|internet|broadband|energy/i],["订阅",/netflix|spotify|disney|apple\.com/i],["餐饮",/woolworths|coles|aldi|iga\b|cafe|coffee|restaurant|mcdonald|kfc|uber ?eats|doordash|bakery|sushi/i],["交通",/opal|transport|uber|\bbp\b|ampol|shell|7-eleven|parking|linkt|toll/i],["购物",/kmart|target|big w|amazon|bunnings|myer|david jones|jb hi|ikea/i],["居住",/\brent\b|strata|energy|origin|\bagl\b|water|telstra|optus|internet|council/i],["娱乐",/netflix|spotify|cinema|hoyts|steam|disney/i],["医疗",/chemist|pharmacy|medical|dental|medicare|doctor/i]];
 const TRANSFER=/transfer|tfr\b|payment received|payment.*thank|bpay.*(amex|american express)|american express|credit card payment/i;
 function readBank(text){
 const R=parseCSV(text),h=R[0].map(v=>v.trim().toLowerCase()),col=(...n)=>h.findIndex(v=>n.includes(v));
-const d=col("date","transaction date"),n=col("narrative","details","description"),db=col("debit amount","debit"),cr=col("credit amount","credit"),am=col("amount");
+const d=col("date","transaction date"),n=col("narrative","details","description"),db=col("debit amount","debit"),cr=col("credit amount","credit"),am=col("amount"),bal=col("balance");
 if(d<0||n<0||(am<0&&(db<0||cr<0)))return null;
-const num=v=>Math.round(parseFloat((v||"").replace(/[$, ]/g,""))*100)||0,seen={},out=[];let skipped=0;
-for(const r of R.slice(1)){const date=isoDate(r[d]||""),note=(r[n]||"").trim().replace(/\s+/g," ");
-/* 单一 Amount 列按 Amex 处理：正数为消费 */
-const v=am>=0?num(r[am]):Math.abs(num(r[db]))-Math.abs(num(r[cr]));
+const num=v=>Math.round(parseFloat((v||"").replace(/[$, ]/g,""))*100)||0,seen={},out=[];let skipped=0,waiting=0;
+for(const r of R.slice(1)){let date=isoDate(r[d]||""),note=(r[n]||"").trim().replace(/\s+/g," ");
+/* 待入账的先跳过：入账后描述会变，现在记了会重复 */
+if(/^pending\b/i.test(note)){waiting++;continue}
+/* HSBC 的描述里带实际消费日期和一长串编号：取日期，只留商户名 */
+const hs=note.match(/^(2% CASHBACK - ENJOY )?(.*?) (\d\d)([A-Z]{3})(\d\d) /);
+if(hs&&am>=0&&bal>=0){date=isoDate(`${hs[3]} ${hs[4]} ${hs[5]}`)||date;note=(hs[1]?"返现 ":"")+hs[2].trim()}
+/* 单一 Amount 列：带 Balance 列的（如 HSBC）负数为消费；没有的按 Amex，正数为消费 */
+const v=am>=0?num(r[am])*(bal>=0?-1:1):Math.abs(num(r[db]))-Math.abs(num(r[cr]));
 if(!date||!v||TRANSFER.test(note)){skipped++;continue}
 const type=v>0?"out":"in",cents=Math.abs(v),k=[date,v,note].join("|");seen[k]=(seen[k]||0)+1;
 const hit=type==="out"&&RULES.find(x=>x[1].test(note));
 let z=5381;for(const c of k)z=(z*33+c.charCodeAt(0))>>>0;
 out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:hit?hit[0]:"其他"})}
-return {out,skipped}}
+return {out,skipped,waiting}}
 let pending=[];
 $("csvBtn").onclick=()=>$("csv").click();
 $("csv").onchange=async e=>{
@@ -482,7 +487,7 @@ $("csv").onchange=async e=>{
   const auto=new Set();
   pending=rows.filter(i=>{if(had.has(key(i)))return false;const m=i.type==="out"&&items.find(x=>!auto.has(x.id)&&isRec(x)&&x.acct===i.acct&&x.cents===i.cents&&near(x.date,i.date));if(m)auto.add(m.id);return !m});
   const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
-  $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。`;
+  $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。${res.waiting?`待入账（Pending）${res.waiting} 条先不导入。`:""}`;
   $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
 };
 $("csvOk").onclick=async()=>{
