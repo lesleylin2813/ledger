@@ -23,6 +23,7 @@ input,select,button{font:inherit;color:inherit;background:var(--card);border:1px
 button{cursor:pointer;width:auto}
 .primary{background:var(--accent);color:var(--on);border:0;width:100%}
 .row{display:flex;gap:8px;margin-bottom:8px}
+.shot{border-top:1px solid var(--line);padding:10px 0}.shot label{display:flex;gap:8px;align-items:center;margin-bottom:6px}.shot label input{width:auto}.shot label span{flex:1;min-width:0;overflow-wrap:anywhere}.shot .row{margin-bottom:2px}.shot .row>*{flex:1;padding:6px;font-size:.8rem}.shot .row>input{flex:1.5}
 .row button{flex:1}
 [aria-pressed="true"]{background:var(--accent);color:var(--on);border-color:var(--accent)}
 .big{font-size:2.2rem;font-weight:700;font-variant-numeric:tabular-nums}
@@ -95,7 +96,7 @@ details .row button{flex:none;white-space:nowrap}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button></section>
+<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button></section>
 <section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
@@ -367,7 +368,7 @@ out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cent
 return {out,skipped}}
 let pending=[];
 $("csvBtn").onclick=()=>$("csv").click();
-$("csvAcct").onchange=()=>{$("csvOk").hidden=true;$("csvMsg").textContent="账单将导入到 "+$("csvAcct").value+"，请选择文件。"};
+$("csvAcct").onchange=()=>{$("csvOk").hidden=true;if(shots.length){markShots();drawShots();$("shotMsg").textContent="账户已改为 "+$("csvAcct").value+"。"}$("csvMsg").textContent="账单将导入到 "+$("csvAcct").value+"，请选择文件。"};
 $("csv").onchange=async e=>{
   const f=e.target.files[0];if(!f||!store)return;
   let res=null;try{res=readBank(await f.text())}catch(x){}
@@ -384,6 +385,117 @@ $("csvOk").onclick=async()=>{
   $("csvOk").hidden=true;let n=0;
   try{for(const {id,...x} of pending){await store.add(id,x);n++}$("csvMsg").textContent=`已导入 ${n} 条。`;$("month").value=pending[0].date.slice(0,7);$("fy").value=fyOf(pending[0].date);render()}
   catch(x){$("csvMsg").textContent=`导入了 ${n} 条后出错，请重新选择文件再试。`}
+};
+/* 截图记账：在本机识别文字，图片不上传 */
+function parseShot(words,W,fallbackDate){
+  const rows=[];
+  [...words].filter(w=>w.t.trim()).sort((a,b)=>(a.y0+a.y1)-(b.y0+b.y1)).forEach(w=>{const c=(w.y0+w.y1)/2,r=rows[rows.length-1];
+    if(r&&Math.abs(c-r.c)<W*0.017)r.w.push(w);else rows.push({c,w:[w]})});
+  const M="janfebmaraprmayjunjulaugsepoctnovdec";
+  const toDate=s=>{const x=s.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(20\d\d)/);if(!x)return null;const k=M.indexOf(x[2].toLowerCase());
+    return k<0||k%3?null:`${x[3]}-${String(k/3+1).padStart(2,"0")}-${x[1].padStart(2,"0")}`};
+  const out=[];let date=null,today=false,cur=null;
+  const close=()=>{if(!cur)return;const d=cur.lines.length>1?cur.lines.slice(0,-1):cur.lines;cur.note=d.join(" ");
+    if(cur.today)cur.rel=true;delete cur.lines;delete cur.today;out.push(cur);cur=null};
+  const amex=rows.some(r=>r.w[0].x0<W*0.12&&/^\d{1,2}\s+[A-Z][a-z]{2}$/.test(r.w.map(w=>w.t).join(" ").trim()));
+  if(amex){
+    const items=[],texts=[];let day=null;
+    for(const r of rows){r.w.sort((a,b)=>a.x0-b.x0);
+      const all=r.w.map(w=>w.t).join(" ").trim();
+      if(r.w[0].x0<W*0.07&&/^\d{1,2}\s+[A-Z][a-z]{2}$/.test(all)){let d=toDate(all+" "+fallbackDate.slice(0,4));
+        if(d&&d>fallbackDate)d=toDate(all+" "+(fallbackDate.slice(0,4)-1));day=d;continue}
+      const right=r.w.filter(w=>w.x0>W*0.62&&/\d/.test(w.t));
+      const m=right.map(w=>w.t).join("").match(/^([-—–−~])?[$S]([\d,]+\.\d\d)$/);
+      if(m&&day)items.push({date:day,type:m[1]?"in":"out",cents:Math.round(parseFloat(m[2].replace(/,/g,""))*100),c:right.reduce((t,w)=>t+(w.y0+w.y1)/2,0)/right.length,lines:[],pending:false});
+      const left=r.w.filter(w=>w.x0<W*0.66&&!/^[$>›]/.test(w.t));
+      if(left.length)texts.push({c:r.c,t:left.map(w=>w.t).join(" ")});
+      if(/\bPending\b/.test(all)&&items.length)items[items.length-1].pending=true;
+    }
+    for(const t of texts){let best=null;for(const i of items)if(Math.abs(i.c-t.c)<W*0.09&&(!best||Math.abs(i.c-t.c)<Math.abs(best.c-t.c)))best=i;if(best)best.lines.push(t.t)}
+    return items.map(({c,lines,...x})=>({...x,note:lines.join(" ").replace(/\s*\b(Pending|Plan It)\b/g,"").trim()}));
+  }
+  for(const r of rows){
+    r.w.sort((a,b)=>a.x0-b.x0);
+    const all=r.w.map(w=>w.t).join(" "),head=r.w[0].x0<W*0.12;
+    if(head&&/^(today|yesterday)\b/i.test(all)){close();today=true;const d=new Date(fallbackDate+"T12:00");if(/^y/i.test(all))d.setDate(d.getDate()-1);date=d.toLocaleDateString("sv");continue}
+    if(head&&/^(mon|tue|wed|thu|fri|sat|sun)\w*\s/i.test(all)&&toDate(all)){close();today=false;date=toDate(all);continue}
+    const right=r.w.filter(w=>w.x0>W*0.7).map(w=>w.t).join(""),left=r.w.filter(w=>w.x0>W*0.14&&w.x0<=W*0.7);
+    const h=r.w.reduce((m,w)=>Math.max(m,w.y1-w.y0),0);
+    const m=right.match(/^([-—–−~])?[$S]([\d,]+\.\d\d)$/);
+    if(m&&!(cur&&r.c-cur.top<W*0.09)){close();cur={date:date||"",today,type:m[1]?"out":"in",cents:Math.round(parseFloat(m[2].replace(/,/g,""))*100),lines:[],top:r.c,last:r.c}}
+    if(cur&&left.length){if(r.c-cur.last>W*0.08){close();continue}cur.lines.push(left.map(w=>w.t).join(" "));cur.last=r.c}
+  }
+  close();return out.map(({top,last,...x})=>x);
+}
+
+let ocr=null,shots=[];
+function loadOCR(){return ocr||(ocr=(async()=>{
+  if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=ok;s.onerror=()=>{s.remove();no(new Error("load"))};document.head.append(s)});
+  const w=await Tesseract.createWorker("eng");await w.setParameters({tessedit_pageseg_mode:"11"});return w})().catch(x=>{ocr=null;throw x}))}
+const daysApart=(a,b)=>Math.abs(new Date(a)-new Date(b))/864e5;
+const shotEl=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+function markShots(){
+  const acct=$("csvAcct").value,used=new Set(),paired=new Set();
+  for(const s of shots){
+    /* 同账户、同日期、同金额、同方向：当作已经记过（一条旧记录只抵一次） */
+    const d=items.find(i=>!used.has(i.id)&&i.cents===s.cents&&i.date===s.date&&(s.type==="out"?i.acct===acct&&i.type!=="in":(i.type==="in"&&i.acct===acct)||(i.type==="tr"&&i.to===acct)));
+    if(d)used.add(d.id);s.dup=!!d;
+    const p=!d&&items.find(i=>!paired.has(i.id)&&i.acct&&i.acct!==acct&&i.type===(s.type==="out"?"in":"out")&&i.cents===s.cents&&daysApart(i.date,s.date)<=5);
+    if(p)paired.add(p.id);s.pair=p||null;
+    s.card=TRANSFER.test(s.note);s.on=!s.dup&&!s.card;
+  }
+}
+function drawShots(){
+  const acct=$("csvAcct").value;
+  $("shotList").replaceChildren(...shots.map(s=>{
+    const on=shotEl("input",{type:"checkbox",checked:s.on});on.onchange=()=>{s.on=on.checked;shotBtn()};
+    const date=shotEl("input",{type:"date",value:s.date});date.onchange=()=>{s.date=date.value};
+    const opts=[["out","支出"],["in","收入"],...acctNames().filter(n=>n!==acct).map(n=>["tr:"+n,(s.type==="out"?"转账到 ":"转账来自 ")+n])];
+    const kind=shotEl("select",{},...opts.map(([v,t])=>shotEl("option",{value:v,textContent:t})));kind.value=s.kind;kind.onchange=()=>{s.kind=kind.value;s.cat=null;drawShots()};
+    const sel=shotEl("div",{className:"row"},date,kind);
+    if(!s.kind.startsWith("tr:")){
+      const list=cats[s.kind].filter(c=>!c.hidden).map(c=>c.n),hit=s.kind==="out"&&RULES.find(r=>r[1].test(s.note)&&list.includes(r[0]));
+      if(!list.includes(s.cat))s.cat=hit?hit[0]:list.includes("其他")?"其他":list[0];
+      const cat=shotEl("select",{},...list.map(n=>shotEl("option",{value:n,textContent:n})));cat.value=s.cat;cat.onchange=()=>{s.cat=cat.value};sel.append(cat)}
+    const tips=[s.dup&&"可能已经记过",s.card&&"像是还款或转账",s.pair&&`${s.pair.acct} 有一笔同样金额，如果是自己转账，请选“${s.type==="out"?"转账到":"转账来自"} ${s.pair.acct}”`,s.rel&&"截图上写的是 Today/Yesterday，请核对日期",s.pending&&"Pending，金额可能还会变"].filter(Boolean);
+    return shotEl("div",{className:"shot"},shotEl("label",{},on,shotEl("span",{textContent:s.note||"（没认出名称）"}),shotEl("b",{className:s.type,textContent:(s.type==="out"?"-":"+")+money(s.cents)})),sel,shotEl("small",{textContent:tips.join(" · ")}))}));
+  shotBtn();
+}
+function shotBtn(){const n=shots.filter(s=>s.on).length;$("shotOk").hidden=!shots.length;$("shotOk").disabled=!n;$("shotOk").textContent=`记下勾选的 ${n} 条`}
+function clearShots(){shots=[];$("shotList").replaceChildren();shotBtn()}
+$("shotBtn").onclick=()=>$("shot").click();
+$("shot").onchange=async e=>{
+  const files=[...e.target.files];e.target.value="";if(!files.length||!store)return;
+  clearShots();$("csvOk").hidden=true;const msg=$("shotMsg");
+  msg.textContent="正在识别…第一次使用要联网下载识别组件，请稍等。";
+  try{
+    const w=await loadOCR(),all=new Map();
+    for(const f of files){
+      const bmp=await createImageBitmap(f),{data}=await w.recognize(f);
+      const words=data.words.map(x=>({t:x.text,...x.bbox}));
+      const taken=new Date(Math.min(f.lastModified||Date.now(),Date.now())).toLocaleDateString("sv");
+      /* 多张截图有重叠时只算一次；同一张里的两笔相同交易都保留 */
+      const here=new Map();for(const x of parseShot(words,bmp.width,taken)){const k=[x.date,x.type,x.cents,x.note].join("|");here.set(k,[...(here.get(k)||[]),x])}
+      for(const [k,v] of here)if(v.length>(all.get(k)||[]).length)all.set(k,v);
+    }
+    shots=[...all.values()].flat().map(s=>({...s,note:s.note.slice(0,60),kind:s.type}));
+    markShots();drawShots();
+    msg.textContent=shots.length?`认出 ${shots.length} 条，记到 ${$("csvAcct").value}。请对照截图核对金额和日期。`:"没认出交易。请截流水列表页面，保留日期和金额。";
+  }catch(x){msg.textContent="识别失败。第一次使用需要联网，请连网后再试。"}
+};
+$("shotOk").onclick=async()=>{
+  const acct=$("csvAcct").value,list=shots.filter(s=>s.on&&s.date),stamp=Date.now().toString(36);
+  $("shotOk").hidden=true;
+  try{for(const [k,s] of list.entries()){
+    const x={cents:s.cents,date:s.date,note:s.note};
+    if(s.kind.startsWith("tr:")){const other=s.kind.slice(3);Object.assign(x,{type:"tr",cat:"转账",acct:s.type==="out"?acct:other,to:s.type==="out"?other:acct});
+      /* 另一边已经记成收入/支出的，换成这一笔转账，避免重复 */
+      if(s.pair&&s.pair.acct===other)await store.remove(s.pair.id)}
+    else Object.assign(x,{type:s.kind,cat:s.cat,acct});
+    await store.add(`shot-${stamp}-${k}`,x)}
+    clearShots();$("shotMsg").textContent=`已记下 ${list.length} 条。`;
+    if(list.length){$("month").value=list[0].date.slice(0,7);$("fy").value=fyOf(list[0].date)}render()}
+  catch(x){$("shotMsg").textContent="保存时出错了，请检查下面的记录后再试。";shotBtn()}
 };
 $("exportBtn").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:"application/json"}));a.download="账本备份-"+today+".json";a.click()};
 $("importBtn").onclick=()=>$("file").click();
