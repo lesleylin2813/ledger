@@ -75,6 +75,8 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
 .grip{flex:none;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:var(--mute);font-size:1.4rem;padding:6px 10px 6px 0;margin:-6px 0}
 .acctRow.drag{background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:2}
 #moveUp,#moveDown{display:none}
+#csvPick{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:8px}#csvPick[hidden],#csvChips[hidden]{display:none}
+#csvChips{flex-direction:column;flex-wrap:nowrap;gap:4px;border:1px solid var(--line);border-radius:14px;padding:6px}#csvChips button{width:100%;justify-content:flex-start;border-color:transparent}
 </style>
 </head>
 <body>
@@ -125,7 +127,7 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" aria-label="账单属于哪个账户" style="margin-bottom:8px"></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><button type="button" id="csvPick" aria-expanded="false"></button><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户" hidden></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 </div>
 <div id="colB">
 <section id="acctSection" data-pg="acct"><strong>我的账户</strong><small> 按住 ≡ 拖动排序</small><div id="acctList"></div>
@@ -347,7 +349,11 @@ function setIcon(v){let a=accounts.find(x=>x.name===openAcct);
   a.icon=v;saveAccounts();render()}
 function chips(box,sel,after){$(box).replaceChildren(...acctNames().map(n=>{const b=el("button");b.type="button";b.setAttribute("aria-pressed",$(sel).value===n);b.append(iconEl(iconOf(n)),n);
   b.onclick=()=>{if($(sel).value===n)return;$(sel).value=n;if(after)after();chips(box,sel,after)};return b}))}
-function drawChips(){chips("acctChips","acct");chips("toChips","toAcct");chips("csvChips","csvAcct",()=>$("csvAcct").onchange())}
+let csvOpen=false;
+/* 带彩色图标的下拉菜单：系统下拉框放不了图标 */
+function drawPick(){const n=$("csvAcct").value,p=$("csvPick"),arrow=el("span",csvOpen?"▴":"▾");arrow.style.marginLeft="auto";
+  p.replaceChildren(iconEl(iconOf(n)),el("span",n),arrow);p.setAttribute("aria-label","账单属于 "+n+"，点这里换账户");p.setAttribute("aria-expanded",csvOpen);$("csvChips").hidden=!csvOpen}
+function drawChips(){chips("acctChips","acct");chips("toChips","toAcct");chips("csvChips","csvAcct",()=>$("csvAcct").onchange());drawPick()}
 let dragging=false;
 /* 拖动排序：移动其它行、让被拖的行留在原节点上，手指跟踪不会中断 */
 function startDrag(e,row){
@@ -372,7 +378,7 @@ function accountsUI(){
   fill($("acct"),pairs);fill($("toAcct"),pairs.map(([v,t])=>[v,"转到 "+t]));fill($("csvAcct"),pairs);fill($("balAcct"),pairs);
   const real=openAcct&&openAcct!=="__none";
   if(real){$("balAcct").value=openAcct;$("csvAcct").value=openAcct}
-  $("acctPage").hidden=!openAcct;$("acctSection").hidden=$("budget").hidden=!!openAcct;$("csvChips").hidden=true;$("csvAcct").hidden=!!openAcct;drawChips();$("acctSettings").hidden=!real;
+  $("acctPage").hidden=!openAcct;$("acctSection").hidden=$("budget").hidden=!!openAcct;if(openAcct)csvOpen=false;$("csvPick").hidden=!!openAcct;drawChips();$("acctSettings").hidden=!real;
   const balOf=n=>{const a=accounts.find(x=>x.name===n);return a&&a.open!=null?a.open+netOf(n):null};
   if(openAcct){const bal=real?balOf(openAcct):null;$("acctTitle").replaceChildren(...(real?[iconEl(iconOf(openAcct)),document.createTextNode(" "+openAcct)]:["未指定账户"]));
     if(real)picker("editIcons",iconOf(openAcct),setIcon);
@@ -470,6 +476,8 @@ let z=5381;for(const c of k)z=(z*33+c.charCodeAt(0))>>>0;
 out.push({id:`csv-${date}-${Math.abs(v)}-${z.toString(36)}-${seen[k]}`,type,cents,date,note:note.slice(0,60),cat:hit?hit[0]:"其他"})}
 return {out,skipped}}
 let pending=[];
+$("csvPick").onclick=()=>{csvOpen=!csvOpen;drawPick()};
+$("csvChips").onclick=e=>{if(e.target.closest("button")){csvOpen=false;drawPick()}};
 $("csvBtn").onclick=()=>$("csv").click();
 $("csvAcct").onchange=()=>{$("csvOk").hidden=true;if(shots.length){markShots();drawShots();$("shotMsg").textContent="账户已改为 "+$("csvAcct").value+"。"}$("csvMsg").textContent="账单将导入到 "+$("csvAcct").value+"，请选择文件。"};
 $("csv").onchange=async e=>{
