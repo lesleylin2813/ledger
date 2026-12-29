@@ -23,6 +23,7 @@ input,select,button{font:inherit;color:inherit;background:var(--card);border:1px
 button{cursor:pointer;width:auto}
 .primary{background:var(--accent);color:var(--on);border:0;width:100%}
 .row{display:flex;gap:8px;margin-bottom:8px}
+#shotOk,#shotCancel{display:block;width:100%;height:46px;margin-top:8px}#shotOk[hidden],#shotCancel[hidden]{display:none}
 .shot{border-top:1px solid var(--line);padding:10px 0}.shot label{display:flex;gap:8px;align-items:center;margin-bottom:6px}.shot label input{width:auto}.shot label span{flex:1;min-width:0;overflow-wrap:anywhere}.shot .row{margin-bottom:2px}.shot .row>*{flex:1;padding:6px;font-size:.8rem}.shot .row>input{flex:1.5}
 .row button{flex:1}
 [aria-pressed="true"]{background:var(--accent);color:var(--on);border-color:var(--accent)}
@@ -96,7 +97,7 @@ details .row button{flex:none;white-space:nowrap}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button> <button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 <section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
