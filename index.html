@@ -82,6 +82,11 @@ input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
 *{touch-action:manipulation}
 .pick{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:8px}
 .chips.menu{flex-direction:column;flex-wrap:nowrap;gap:4px;border:1px solid var(--line);border-radius:14px;padding:6px}.chips.menu button{width:100%;justify-content:flex-start;border-color:transparent}.chips.menu[hidden]{display:none}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:8px 0;text-align:center}
+.cal button{display:flex;flex-direction:column;align-items:center;width:100%;min-height:54px;padding:3px 0;border-radius:10px;font-size:.66rem;line-height:1.35;overflow:hidden;white-space:nowrap}
+.cal button b{font-size:.85rem}.cal button.now{border:2px solid var(--accent)}
+.cal button[aria-pressed="true"]{background:var(--bg);border-color:var(--accent)}
+#cal .line span:first-child{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -145,6 +150,7 @@ input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
 <div class="row"><button type="button" class="primary" id="recAdd">添加</button></div></details><small id="recMsg"></small></section>
 </div>
 <div id="colC">
+<section id="cal" data-pg="list inacct" hidden></section>
 <section id="stats" data-pg="list inacct"></section>
 <section id="months" data-pg="list inacct" hidden></section>
 <section id="list" data-pg="list inacct"></section>
@@ -231,6 +237,27 @@ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>setType(b.dataset
 const fyOf=d=>Number(d.slice(0,4))-(d.slice(5,7)<"07"?1:0);
 const fyName=y=>`${y}–${String(y+1).slice(2)} 财年`;
 document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+let calDay="";
+/* 月历：每天的支出和收入；点某一天看当天记录。转账不算收支 */
+function drawCal(list){
+  const box=$("cal");box.hidden=view!=="m"||!$("month").value;if(box.hidden)return;
+  const ym=$("month").value,[y,mo]=ym.split("-").map(Number),days=new Date(y,mo,0).getDate(),lead=(new Date(y,mo-1,1).getDay()+6)%7;
+  if(!calDay.startsWith(ym))calDay=today.startsWith(ym)?today:"";
+  const sum={};for(const i of list)if(i.type!=="tr"){const d=sum[i.date]||(sum[i.date]={in:0,out:0});d[i.type]+=i.cents}
+  const short=c=>{const v=c/100;return v>=10000?Math.round(v/1000)+"k":v>=100?String(Math.round(v)):String(+v.toFixed(2))};
+  const grid=el("div",null,"cal");for(const w of "一二三四五六日")grid.append(el("small",w));
+  for(let k=0;k<lead;k++)grid.append(el("span"));
+  for(let n=1;n<=days;n++){
+    const date=`${ym}-${pad(n)}`,v=sum[date],b=el("button");b.type="button";b.setAttribute("aria-pressed",date===calDay);if(date===today)b.classList.add("now");
+    b.setAttribute("aria-label",`${date} 支出 ${money(v?v.out:0)} 收入 ${money(v?v.in:0)}`);
+    b.append(el("b",n),el("span",v&&v.out?"-"+short(v.out):"","out"),el("span",v&&v.in?"+"+short(v.in):"","in"));
+    b.onclick=()=>{calDay=date;drawCal(list)};grid.append(b)}
+  box.replaceChildren(el("strong","日历"),grid);
+  if(calDay){const mine=list.filter(i=>i.date===calDay),v=sum[calDay]||{in:0,out:0};
+    const head=el("div",null,"line");head.append(el("span",calDay),el("span","+"+money(v.in),"in"),el("span","-"+money(v.out),"out"));box.append(head);
+    if(!mine.length)box.append(el("small","这一天没有记录。"));
+    for(const i of mine){const r=el("div",null,"line");r.append(el("span",(i.type==="tr"?`🔁 ${i.acct} → ${i.to}`:tag(i.cat))+(i.note?" "+i.note:"")),el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));box.append(r)}}
+}
 function render(){
   const yr=view==="y",wk=view==="w",dy=view==="d",word=dy?"这一天":yr?"本财年":wk?"这一周":"本月",weekEnd=addDays(weekStart,6);
   extras();
@@ -247,6 +274,7 @@ function render(){
   let inc=0,exp=0;const by={};
   m.forEach(i=>{if(i.type==="in")inc+=i.cents;else if(i.type==="out"){exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
   $("bal").textContent=money(inc-exp);$("inc").textContent="收入 "+money(inc);$("exp").textContent="支出 "+money(exp);
+  drawCal(m);
   const s=$("stats");s.replaceChildren(el("strong","支出分类"));
   Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
     const h=el("div",null,"line");h.append(el("span",tag(c)),el("span",`${money(v)}（${Math.round(v/exp*100)}%）`));
