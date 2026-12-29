@@ -483,11 +483,16 @@ $("csv").onchange=async e=>{
   e.target.value="";$("csvOk").hidden=true;
   if(!res){$("csvMsg").textContent="认不出这个文件的格式，请把表头那一行发给我。";return}
   const have=new Set(items.map(i=>i.id));const acct=$("csvAcct").value,rows=res.out.map(i=>({...i,acct,id:i.id+"-"+encodeURIComponent(acct)}));
-  const key=i=>(String(i.id).match(/^csv-\d{4}-\d\d-\d\d-\d+-[0-9a-z]+-\d+/)||[i.id])[0]+"|"+(i.acct||""),had=new Set(items.map(key));
+  const key=i=>(String(i.id).match(/^csv-\d{4}-\d\d-\d\d-\d+-[0-9a-z]+-\d+/)||[i.id])[0]+"|"+(i.acct||""),had=new Set(items.flatMap(i=>i.parts?i.parts.map(p=>p+"|"+(i.acct||"")):[key(i)]));
   const auto=new Set();
   pending=rows.filter(i=>{if(had.has(key(i)))return false;const m=i.type==="out"&&items.find(x=>!auto.has(x.id)&&isRec(x)&&x.acct===i.acct&&x.cents===i.cents&&near(x.date,i.date));if(m)auto.add(m.id);return !m});
+  const dup=res.out.length-pending.length;
+  /* 本次导入的返现合并成一笔，日期取最新的一条 */
+  const back=pending.filter(i=>i.type==="in"&&i.note.startsWith("返现 "));
+  if(back.length>1){const cents=back.reduce((a,i)=>a+i.cents,0),date=back.map(i=>i.date).sort().pop();
+    pending=[...pending.filter(i=>!back.includes(i)),{id:"cash-"+Date.now().toString(36),type:"in",cents,date,cat:"其他",acct,note:`返现（${back.length}笔）`,parts:back.map(i=>key(i).split("|")[0])}]}
   const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
-  $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。${res.waiting?`待入账（Pending）${res.waiting} 条先不导入。`:""}`;
+  $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${dup} 条，转账/还款等跳过 ${res.skipped} 条。${back.length>1?`返现 ${back.length} 笔已合并成 1 笔。`:""}${res.waiting?`待入账（Pending）${res.waiting} 条先不导入。`:""}`;
   $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
 };
 $("csvOk").onclick=async()=>{
