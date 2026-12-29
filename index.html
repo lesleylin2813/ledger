@@ -33,7 +33,7 @@ button{cursor:pointer;width:auto}
 .line{display:flex;justify-content:space-between}
 .budget{display:flex;gap:8px;align-items:center;margin-top:6px}.budget span{flex:1}.budget input{width:8rem}
 .cats{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-bottom:8px}.cats::-webkit-scrollbar{display:none}.cats[hidden],.pager[hidden]{display:none}
-.cats .page{display:grid;justify-content:center;grid-template-columns:repeat(3,minmax(0,76px));grid-auto-rows:max-content;gap:6px}
+.cats .page{display:grid;justify-content:center;grid-template-columns:repeat(4,minmax(0,76px));grid-auto-rows:max-content;gap:6px}
 .cats button{aspect-ratio:1;min-width:0;padding:2px;font-size:.8rem;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
 .cats span{display:block;font-size:1.5rem}
 [hidden]{display:none!important}
@@ -204,20 +204,20 @@ const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(
 $("date").value=today;$("month").value=today.slice(0,7);
 const money=c=>(c<0?"-":"")+"$"+(Math.abs(c)/100).toFixed(2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
-/* 主界面类目：每页 9 个，左右滑动 */
+/* 主界面类目：每页 12 个，左右滑动 */
 let gridPage=0;
 const gridBox=()=>$("cats");
 function gridMark(){const total=gridBox().children.length,nav=$("catNav");nav.hidden=gridBox().hidden||total<2;
   nav.children[1].textContent=`${gridPage+1} / ${total}`;nav.children[0].disabled=gridPage===0;nav.children[2].disabled=gridPage===total-1}
 function gridShow(p){gridPage=Math.max(0,Math.min(p,gridBox().children.length-1));gridBox().scrollLeft=gridPage*gridBox().clientWidth;gridMark()}
-function pick(c){$("cat").value=c;[...gridBox().querySelectorAll("button")].forEach((b,k)=>{const on=b.dataset.c===c;b.setAttribute("aria-pressed",on);if(on&&Math.floor(k/9)!==gridPage)gridShow(Math.floor(k/9))})}
+function pick(c){$("cat").value=c;[...gridBox().querySelectorAll("button")].forEach((b,k)=>{const on=b.dataset.c===c;b.setAttribute("aria-pressed",on);if(on&&Math.floor(k/12)!==gridPage)gridShow(Math.floor(k/12))})}
 gridBox().onscroll=()=>{const w=gridBox().clientWidth;if(!w)return;gridPage=Math.round(gridBox().scrollLeft/w);gridMark()};
 for(const [k,step] of [[0,-1],[2,1]])$("catNav").children[k].onclick=()=>gridBox().scrollTo({left:(gridPage+step)*gridBox().clientWidth,behavior:"smooth"});
 /* 从别的页面切回来时，停在原来那一页 */
 new ResizeObserver(()=>{if(gridBox().clientWidth)gridShow(gridPage)}).observe(gridBox());
 function setType(t){type=t;document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
   const btns=CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus({preventScroll:true})};return b});
-  $("cats").replaceChildren(...Array.from({length:Math.ceil(btns.length/9)},(_,k)=>{const p=el("div",null,"page");p.append(...btns.slice(k*9,k*9+9));return p}));gridShow(0);pick(CATS[t][0]);$("cats").hidden=$("catBox").hidden=t==="tr";drawCats();gridMark();$("toBox").hidden=$("fromLabel").hidden=t!=="tr"}
+  $("cats").replaceChildren(...Array.from({length:Math.ceil(btns.length/12)},(_,k)=>{const p=el("div",null,"page");p.append(...btns.slice(k*12,k*12+12));return p}));gridShow(0);pick(CATS[t][0]);$("cats").hidden=$("catBox").hidden=t==="tr";drawCats();gridMark();$("toBox").hidden=$("fromLabel").hidden=t!=="tr"}
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
 const monday=s=>{const [y,m,d]=s.split("-").map(Number);return addDays(s,-((new Date(y,m-1,d).getDay()+6)%7))};
