@@ -453,7 +453,7 @@ async function start(){
       catch(x){$("loginMsg").textContent=x.code==="auth/network-request-failed"?"连不上网，请联网后再试。":"登录失败，请检查邮箱和密码。（"+x.code+"）"}};
     $("logout").onclick=()=>U.signOut(auth);
     U.onAuthStateChanged(auth,user=>{
-      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();library={};recs=[];recOK=entriesOK=false;show(!!user);
+      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();library={};catsReady=false;recs=[];recOK=entriesOK=false;show(!!user);
       if(!user)return;
       const entries=F.collection(db,"users",user.uid,"entries"),bref=F.doc(db,"users",user.uid,"settings","budget");
       /* 离线时写入要等联网才会确认，所以这里不等待 */
@@ -464,7 +464,7 @@ async function start(){
       stops.push(F.onSnapshot(aref,d=>{accounts=d.data()?.list||DEFAULT_ACCTS();render()},fail));
       const cref=F.doc(db,"users",user.uid,"settings","cats");
       saveCats=()=>{F.setDoc(cref,cats).catch(fail)};
-      stops.push(F.onSnapshot(cref,d=>{const c=d.data();cats=c&&c.out&&c.in?c:DEFAULT_CATS();applyCats();render()},fail));
+      stops.push(F.onSnapshot(cref,{includeMetadataChanges:true},d=>{const c=d.data();catsReady=!!c||!d.metadata.fromCache;cats=c&&c.out&&c.in?c:DEFAULT_CATS();applyCats();render()},fail));
       const icons=F.collection(db,"users",user.uid,"icons");
       saveIcons=list=>{for(const x of list)F.setDoc(F.doc(icons,x.id),{src:x.src}).catch(fail)};
       stops.push(F.onSnapshot(icons,q=>{library=Object.fromEntries(q.docs.map(d=>[d.id,d.data().src]));libraryChanged()},fail));
@@ -587,11 +587,17 @@ const DEFAULT_CATS=()=>({out:mk([["餐饮","🍜"],["买菜","🥬"],["咖啡奶
 const CAT_ICONS=["🍜","🍰","🧋","🍷","🛒","🥬","🚌","🚕","⛽","🅿️","🛍️","👗","👟","💄","💇","🧻","🏠","💡","📱","🎮","🎬","🏋️","✈️","🏨","💊","🦷","🛡️","📚","👶","🐾","🎀","🧧","🧾","💳","🌸","⭐"];
 let cats=DEFAULT_CATS(),newCatIcon="⭐",saveCats=()=>{try{localStorage.setItem("cats",JSON.stringify(cats))}catch(e){}};
 try{const c=JSON.parse(localStorage.getItem("cats"));if(c&&Array.isArray(c.out)&&Array.isArray(c.in))cats=c}catch(e){}
-function applyCats(){for(const t of ["out","in"]){CATS[t]=cats[t].filter(c=>!c.hidden).map(c=>c.n);cats[t].forEach(c=>ICON[c.n]=c.i)}
+/* 图库里有图片后，类目一律用图库图标：还没有的随机分一个，尽量不重复 */
+function dress(){const ids=Object.keys(library).map(i=>"img:"+i);if(!catsReady||!ids.length)return;
+  const all=[...cats.out,...cats.in],used=new Set(all.map(c=>c.i)),todo=all.filter(c=>!isImg(c.i));if(!todo.length)return;
+  let pool=[];for(const c of todo){if(!pool.length)pool=ids.filter(v=>!used.has(v));if(!pool.length)pool=[...ids];
+    c.i=pool.splice(Math.floor(Math.random()*pool.length),1)[0];used.add(c.i)}
+  saveCats()}
+function applyCats(){dress();for(const t of ["out","in"]){CATS[t]=cats[t].filter(c=>!c.hidden).map(c=>c.n);cats[t].forEach(c=>ICON[c.n]=c.i)}
   const keep=$("cat").value;setType(type);if((CATS[type]||[]).includes(keep))pick(keep);drawBudgetForm()}
 function changed(){saveCats();applyCats();render()}
 /* 图标图库：图片只存在你自己的账本数据里，不写进代码 */
-let library={};
+let library={},catsReady=false;
 const isImg=v=>String(v).startsWith("img:");
 function catPic(v){if(!isImg(v))return v||"✨";const src=library[v.slice(4)];if(!src)return "✨";const m=el("img",null,"ci");m.src=src;m.alt="";return m}
 const tagParts=c=>isImg(ICON[c])?[catPic(ICON[c])," "+c]:[tag(c)];
@@ -613,7 +619,7 @@ function iconChoices(box,current,choose){
   const add=el("button","＋");add.type="button";add.setAttribute("aria-label","添加图片到图库");
   const input=el("input");input.type="file";input.accept="image/*,.json,application/json";input.multiple=true;input.hidden=true;
   add.onclick=()=>input.click();input.onchange=()=>addPics(input.files);
-  box.replaceChildren(...Object.keys(library).sort().map(id=>opt("img:"+id)),add,input,...CAT_ICONS.map(opt))}
+  const mine=Object.keys(library).sort().map(id=>opt("img:"+id));box.replaceChildren(...mine,add,input,...(mine.length?[]:CAT_ICONS.map(opt)))}
 function drawCatIcons(){iconChoices($("catIcons"),newCatIcon,v=>{newCatIcon=v;drawCatIcons()})}
 let catPage=0,iconFor="";
 const catNow=(t,n)=>cats[t].some(c=>c.n===n)?n:(cats[t].find(c=>c.was?.includes(n))?.n??n);
