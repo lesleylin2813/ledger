@@ -46,6 +46,16 @@ details .row button{flex:none;white-space:nowrap}
 .acctRow .ic{display:inline-block;min-width:36px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.chips button{display:flex;align-items:center;gap:6px}
 .acctRow{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px}
+/* 电脑宽屏分栏；手机不受影响 */
+@media (min-width:820px){
+main:not([hidden]){display:grid;max-width:1100px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"a c" "b c";grid-template-rows:auto 1fr;column-gap:16px;align-items:start}
+#colA{grid-area:a}#colB{grid-area:b}#colC{grid-area:c}
+}
+@media (min-width:1200px){
+main:not([hidden]){max-width:1440px;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"a c b";grid-template-rows:auto}
+main:has(#acctPage:not([hidden])){max-width:1100px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"a c"}
+main:has(#acctPage:not([hidden])) #colB{display:none}
+}
 </style>
 </head>
 <body>
@@ -57,6 +67,7 @@ details .row button{flex:none;white-space:nowrap}
   <small id="loginMsg">第一次登录需要联网。</small>
 </form>
 <main hidden>
+<div id="colA">
 <section id="acctPage" hidden>
   <button type="button" id="back">‹ 返回</button>
   <h2 id="acctTitle" style="margin:12px 0 0"></h2>
@@ -96,6 +107,8 @@ details .row button{flex:none;white-space:nowrap}
   <small id="status">正在读取…</small>
 </form>
 <section><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+</div>
+<div id="colB">
 <section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
@@ -104,10 +117,13 @@ details .row button{flex:none;white-space:nowrap}
 <div class="row"><input id="recDay" type="number" min="1" max="31" inputmode="numeric" placeholder="每月几号扣"><select id="recCat" aria-label="类目"></select></div>
 <div class="row"><select id="recAcct" aria-label="扣款账户"></select><input id="recFrom" type="month" aria-label="从哪个月开始"></div>
 <div class="row"><button type="button" class="primary" id="recAdd">添加</button></div></details><small id="recMsg"></small></section>
+</div>
+<div id="colC">
 <section id="stats"></section>
 <section id="months" hidden></section>
 <section id="list"></section>
 <section><div class="row"><button type="button" id="exportBtn">导出备份</button><button type="button" id="importBtn">恢复备份</button></div><input type="file" id="file" accept=".json" hidden><small id="bk">账目会同步到你的云端账本，建议偶尔导出备份。</small> <button type="button" id="logout">退出登录</button><small></small></section>
+</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
