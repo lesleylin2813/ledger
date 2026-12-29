@@ -101,6 +101,11 @@ details .row button{flex:none;white-space:nowrap}
 <section id="acctSection"><strong>我的账户</strong><div id="acctList"></div>
 <div class="row" style="margin:12px 0 0"><input id="newAcct" placeholder="新账户名" maxlength="20"><button type="button" id="addAcct" style="flex:none;white-space:nowrap">＋ 添加</button></div><details id="newIconBox"><summary>选图标</summary><div class="icons" id="newIcons"></div></details><small id="addMsg"></small></section>
 <section id="budget"><strong>本月预算</strong><div id="budgetList"></div><details id="budgetSet"><summary>设置每月预算</summary><div id="budgetForm"></div></details></section>
+<section id="recSection"><strong>每月固定支出</strong><div id="recList"></div><details><summary>添加固定支出（房贷、保险…）</summary>
+<div class="row"><input id="recName" placeholder="名称，如 房贷" maxlength="30"><input id="recAmt" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="金额"></div>
+<div class="row"><input id="recDay" type="number" min="1" max="31" inputmode="numeric" placeholder="每月几号扣"><select id="recCat" aria-label="类目"></select></div>
+<div class="row"><select id="recAcct" aria-label="扣款账户"></select><input id="recFrom" type="month" aria-label="从哪个月开始"></div>
+<div class="row"><button type="button" class="primary" id="recAdd">添加</button></div></details><small id="recMsg"></small></section>
 <section id="stats"></section>
 <section id="months" hidden></section>
 <section id="list"></section>
@@ -127,6 +132,46 @@ let weekStart=monday(today),day=today;
 function step(n){if(view==="d")day=addDays(day,n);else weekStart=addDays(weekStart,7*n);render()}
 $("prev").onclick=()=>step(-1);
 $("next").onclick=()=>step(1);
+/* 每月固定支出：到日子自动记一笔；last 记到哪个月，删掉的那笔不会再生成 */
+let recs=[],recOK=false,entriesOK=false,recBusy=false,saveRec=()=>{try{localStorage.setItem("recurring",JSON.stringify(recs))}catch(e){}};
+try{const a=JSON.parse(localStorage.getItem("recurring"));if(Array.isArray(a))recs=a}catch(e){}
+const dueDate=(ym,d)=>{const [y,m]=ym.split("-").map(Number);return `${ym}-${pad(Math.min(d,new Date(y,m,0).getDate()))}`};
+const nextYM=ym=>{const [y,m]=ym.split("-").map(Number);return m===12?`${y+1}-01`:`${y}-${pad(m+1)}`};
+const near=(a,b)=>Math.abs(new Date(a)-new Date(b))/864e5<=5;
+const isRec=i=>String(i.id).startsWith("rec-");
+function runRec(){
+  if(recBusy||!recOK||!entriesOK||!store)return;
+  recBusy=true;let changed=false;const used=new Set();
+  for(const r of recs)for(let ym=r.last?nextYM(r.last):r.from;dueDate(ym,r.day)<=today;ym=nextYM(ym)){
+    const date=dueDate(ym,r.day);
+    /* 这笔已经手动记过或从银行导入过，就不再重复记 */
+    const same=items.find(i=>!used.has(i.id)&&!isRec(i)&&i.type==="out"&&i.acct===r.acct&&i.cents===r.cents&&near(i.date,date));
+    r.last=ym;changed=true;
+    if(same)used.add(same.id);
+    else store.add(`rec-${r.id}-${ym}`,{type:"out",cents:r.cents,cat:r.cat,date,note:r.name,acct:r.acct});
+  }
+  if(changed)saveRec();
+  recBusy=false;
+}
+function drawRec(){
+  fill($("recCat"),cats.out.filter(c=>!c.hidden).map(c=>[c.n,c.n]));fill($("recAcct"),acctNames().map(n=>[n,n]));
+  if(!$("recFrom").value){$("recFrom").value=today.slice(0,7);if([...$("recCat").options].some(o=>o.value==="居住"))$("recCat").value="居住"}
+  $("recList").replaceChildren(...recs.map(r=>{
+    const row=el("div",null,"item"),d=el("div");
+    d.append(el("div",r.name),el("small",`每月${r.day}号 · ${r.cat} · ${r.acct} · 下次 ${dueDate(r.last?nextYM(r.last):r.from,r.day)}`));
+    const amt=el("input");amt.type="number";amt.step="0.01";amt.min="0.01";amt.inputMode="decimal";amt.value=(r.cents/100).toFixed(2);amt.style.cssText="width:6.5em;flex:none";amt.setAttribute("aria-label",r.name+" 金额");
+    amt.onchange=()=>{const v=Math.round(parseFloat(amt.value)*100);if(v>0){r.cents=v;saveRec();$("recMsg").textContent=r.name+" 以后按 "+money(v)+" 记。"}render()};
+    const del=el("button","删除");del.type="button";
+    del.onclick=()=>{if(del.textContent==="删除"){del.textContent="确认删除";return}recs=recs.filter(x=>x!==r);saveRec();$("recMsg").textContent="已删除，之前记过的账保留。";render()};
+    row.append(d,amt,del);return row}));
+}
+function addRec(){
+  const name=$("recName").value.trim(),cents=Math.round(parseFloat($("recAmt").value)*100),dayNo=Number($("recDay").value),from=$("recFrom").value,msg=$("recMsg");
+  if(!store||!recOK){msg.textContent="还在读取，请稍等。";return}
+  if(!name||!(cents>0)||!Number.isInteger(dayNo)||dayNo<1||dayNo>31||!/^\d{4}-\d\d$/.test(from)){msg.textContent="请填好名称、金额、几号（1–31）和开始月份。";return}
+  recs.push({id:Date.now().toString(36),name,cents,day:dayNo,cat:$("recCat").value,acct:$("recAcct").value,from});
+  saveRec();runRec();$("recName").value=$("recAmt").value=$("recDay").value="";msg.textContent="已添加 "+name;render();
+}
 let budgets={},saveBudget=()=>{};
 function drawBudgetForm(){$("budgetForm").replaceChildren(...CATS.out.map(c=>{const r=el("label",null,"budget"),i=el("input");i.type="number";i.min="0";i.step="1";i.inputMode="decimal";i.placeholder="不限";i.value=budgets[c]?budgets[c]/100:"";
   i.onchange=()=>{const v=Math.round(parseFloat(i.value)*100);if(v>0)budgets[c]=v;else delete budgets[c];saveBudget();render()};
@@ -156,7 +201,7 @@ function render(){
   $("prev").setAttribute("aria-label",dy?"前一天":"上一周");$("next").setAttribute("aria-label",dy?"后一天":"下一周");
   $("weekName").textContent=dy?(day===today?"今天 ":"")+day:weekStart.slice(5)+" 至 "+weekEnd.slice(5)+"（"+weekEnd.slice(0,4)+"）";
   $("balLabel").textContent=dy?"当日结余":yr?"财年结余":wk?"本周结余":"本月结余";
-  accountsUI();
+  accountsUI();drawRec();$("recSection").hidden=!!openAcct;
   const m=items.filter(inAcct).filter(i=>yr?fyOf(i.date)===cur:wk?i.date>=weekStart&&i.date<=weekEnd:dy?i.date===day:i.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
   let inc=0,exp=0;const by={};
   m.forEach(i=>{if(i.type==="in")inc+=i.cents;else if(i.type==="out"){exp+=i.cents;by[i.cat]=(by[i.cat]||0)+i.cents}});
@@ -216,7 +261,7 @@ async function start(){
       catch(x){$("loginMsg").textContent=x.code==="auth/network-request-failed"?"连不上网，请联网后再试。":"登录失败，请检查邮箱和密码。（"+x.code+"）"}};
     $("logout").onclick=()=>U.signOut(auth);
     U.onAuthStateChanged(auth,user=>{
-      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();show(!!user);
+      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();recs=[];recOK=entriesOK=false;show(!!user);
       if(!user)return;
       const entries=F.collection(db,"users",user.uid,"entries"),bref=F.doc(db,"users",user.uid,"settings","budget");
       /* 离线时写入要等联网才会确认，所以这里不等待 */
@@ -228,8 +273,11 @@ async function start(){
       const cref=F.doc(db,"users",user.uid,"settings","cats");
       saveCats=()=>{F.setDoc(cref,cats).catch(fail)};
       stops.push(F.onSnapshot(cref,d=>{const c=d.data();cats=c&&c.out&&c.in?c:DEFAULT_CATS();applyCats();render()},fail));
+      const rref=F.doc(db,"users",user.uid,"settings","recurring");
+      saveRec=()=>{F.setDoc(rref,{list:recs}).catch(fail)};
+      stops.push(F.onSnapshot(rref,d=>{recs=d.data()?.list||[];recOK=true;runRec();render()},fail));
       stops.push(F.onSnapshot(entries,{includeMetadataChanges:true},q=>{
-        items=q.docs.map(d=>({...d.data(),id:d.id}));
+        items=q.docs.map(d=>({...d.data(),id:d.id}));entriesOK=true;runRec();
         ready(q.metadata.hasPendingWrites?"⏳ 已存在本机，联网后自动同步。":q.metadata.fromCache?"📴 显示的是本机保存的数据。":"✅ 已同步。")},fail));
       stops.push(F.onSnapshot(bref,d=>{budgets=d.data()?.limits||{};
         drawBudgetForm();render()},fail));
@@ -306,7 +354,7 @@ $("renameBtn").onclick=async()=>{const old=$("balAcct").value,n=$("renameTo").va
   if(acctNames().includes(n)||accounts.some(a=>a.name===n)||items.some(i=>i.acct===n||i.to===n)){msg.textContent="这个名称已经用过了。";return}
   const hit=items.filter(i=>i.acct===old||i.to===old),order=acctNames();
   accounts=[...order.map(x=>{const a=accounts.find(v=>v.name===x)||{name:x,open:null};return x===old?{...a,name:n}:a}),...accounts.filter(a=>a.hidden)];
-  openAcct=n;saveAccounts();
+  openAcct=n;saveAccounts();recs.forEach(r=>{if(r.acct===old)r.acct=n});saveRec();
   try{for(const {id,...x} of hit)await store.add(id,{...x,...(x.acct===old?{acct:n}:{}),...(x.to===old?{to:n}:{})})}
   catch(e){msg.textContent="部分记录没有改成功，请刷新后检查。";return}
   render();$("balAcct").value=n;$("acct").value=n;drawChips();
@@ -377,7 +425,8 @@ $("csv").onchange=async e=>{
   if(!res){$("csvMsg").textContent="认不出这个文件的格式，请把表头那一行发给我。";return}
   const have=new Set(items.map(i=>i.id));const acct=$("csvAcct").value,rows=res.out.map(i=>({...i,acct,id:i.id+"-"+encodeURIComponent(acct)}));
   const key=i=>(String(i.id).match(/^csv-\d{4}-\d\d-\d\d-\d+-[0-9a-z]+-\d+/)||[i.id])[0]+"|"+(i.acct||""),had=new Set(items.map(key));
-  pending=rows.filter(i=>!had.has(key(i)));
+  const auto=new Set();
+  pending=rows.filter(i=>{if(had.has(key(i)))return false;const m=i.type==="out"&&items.find(x=>!auto.has(x.id)&&isRec(x)&&x.acct===i.acct&&x.cents===i.cents&&near(x.date,i.date));if(m)auto.add(m.id);return !m});
   const sum=t=>money(pending.filter(i=>i.type===t).reduce((a,i)=>a+i.cents,0));
   $("csvMsg").textContent=`新记录 ${pending.length} 条（支出 ${sum("out")}，收入 ${sum("in")}）；重复 ${res.out.length-pending.length} 条，转账/还款等跳过 ${res.skipped} 条。`;
   $("csvOk").textContent="确认导入";$("csvOk").hidden=!pending.length;
@@ -439,7 +488,7 @@ function markShots(){
   const acct=$("csvAcct").value,used=new Set(),paired=new Set();
   for(const s of shots){
     /* 同账户、同日期、同金额、同方向：当作已经记过（一条旧记录只抵一次） */
-    const d=items.find(i=>!used.has(i.id)&&i.cents===s.cents&&i.date===s.date&&(s.type==="out"?i.acct===acct&&i.type!=="in":(i.type==="in"&&i.acct===acct)||(i.type==="tr"&&i.to===acct)));
+    const d=items.find(i=>!used.has(i.id)&&i.cents===s.cents&&(i.date===s.date||isRec(i)&&near(i.date,s.date))&&(s.type==="out"?i.acct===acct&&i.type!=="in"||isRec(i)&&i.acct===acct&&near(i.date,s.date):(i.type==="in"&&i.acct===acct)||(i.type==="tr"&&i.to===acct)));
     if(d)used.add(d.id);s.dup=!!d;
     const p=!d&&items.find(i=>!paired.has(i.id)&&i.acct&&i.acct!==acct&&i.type===(s.type==="out"?"in":"out")&&i.cents===s.cents&&daysApart(i.date,s.date)<=5);
     if(p)paired.add(p.id);s.pair=p||null;
@@ -502,6 +551,7 @@ $("shotOk").onclick=async()=>{
     if(list.length){$("month").value=list[0].date.slice(0,7);$("fy").value=fyOf(list[0].date)}render()}
   catch(x){$("shotMsg").textContent="保存时出错了，请检查下面的记录后再试。";shotBtn()}
 };
+$("recAdd").onclick=addRec;
 $("exportBtn").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:"application/json"}));a.download="账本备份-"+today+".json";a.click()};
 $("importBtn").onclick=()=>$("file").click();
 $("file").onchange=async e=>{try{
