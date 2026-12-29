@@ -78,6 +78,8 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
 input[type=month],input[type=date]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:44px}
 input[type=month][hidden]{display:none}
 input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.5em}
+/* 关掉双击放大；双指缩放仍可用 */
+*{touch-action:manipulation}
 </style>
 </head>
 <body>
