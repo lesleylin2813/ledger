@@ -109,6 +109,9 @@ dialog button{width:100%;box-sizing:border-box;margin-top:8px}
 .pager{display:flex;justify-content:center;align-items:center;gap:16px;margin:4px 0}
 #monthRow>button{flex:none;width:48px}#monthRow>input{flex:1;min-width:0;width:0;text-align:center}
 .calTitle{display:block;text-align:center;font-size:1.15rem;margin-bottom:8px}
+img.ci{width:1.5em;height:1.5em;border-radius:6px;vertical-align:middle;object-fit:contain}
+.cats span img.ci{width:44px;height:44px}.cats span:has(img){line-height:0}
+.icons img.ci,.catRow img.ci{width:36px;height:36px}.ri img.ci{width:36px;height:36px}
 </style>
 </head>
 <body>
@@ -199,7 +202,7 @@ dialog button{width:100%;box-sizing:border-box;margin-top:8px}
 const $=id=>document.getElementById(id);
 const CATS={tr:["转账"],out:["餐饮","交通","购物","居住","娱乐","医疗","其他"],in:["工资","奖金","理财","其他"]};
 const ICON={转账:"🔁",餐饮:"🍜",交通:"🚌",购物:"🛍️",居住:"🏠",娱乐:"🎮",医疗:"💊",工资:"💼",奖金:"🎁",理财:"🌱",其他:"✨"};
-const tag=c=>(ICON[c]||"✨")+" "+c;
+const tag=c=>String(ICON[c]).startsWith("img:")?c:(ICON[c]||"✨")+" "+c;
 let view="m",type="out",items=[],store=null;
 const pad=n=>String(n).padStart(2,"0");
 const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
@@ -218,7 +221,7 @@ for(const [k,step] of [[0,-1],[2,1]])$("catNav").children[k].onclick=()=>gridBox
 /* 从别的页面切回来时，停在原来那一页 */
 new ResizeObserver(()=>{if(gridBox().clientWidth)gridShow(gridPage)}).observe(gridBox());
 function setType(t){type=t;document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  const btns=CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;b.append(el("span",ICON[c]||"✨"),c);b.onclick=()=>{pick(c);$("amt").focus({preventScroll:true})};return b});
+  const btns=CATS[t].map(c=>{const b=el("button");b.type="button";b.dataset.c=c;const pic=el("span");pic.append(catPic(ICON[c]));b.append(pic,c);b.onclick=()=>{pick(c);$("amt").focus({preventScroll:true})};return b});
   $("cats").replaceChildren(...Array.from({length:Math.ceil(btns.length/12)},(_,k)=>{const p=el("div",null,"page");p.append(...btns.slice(k*12,k*12+12));return p}));gridShow(0);pick(CATS[t][0]);$("cats").hidden=$("catBox").hidden=t==="tr";drawCats();gridMark();$("toBox").hidden=$("fromLabel").hidden=t!=="tr"}
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
@@ -270,14 +273,14 @@ function addRec(){
 let budgets={},saveBudget=()=>{};
 function drawBudgetForm(){$("budgetForm").replaceChildren(...CATS.out.map(c=>{const r=el("label",null,"budget"),i=el("input");i.type="number";i.min="0";i.step="1";i.inputMode="decimal";i.placeholder="不限";i.value=budgets[c]?budgets[c]/100:"";
   i.onchange=()=>{const v=Math.round(parseFloat(i.value)*100);if(v>0)budgets[c]=v;else delete budgets[c];saveBudget();render()};
-  r.append(el("span",tag(c)),i);return r}))}
+  r.append(labelEl(c),i);return r}))}
 function extras(){
   const mon=view==="m"?$("month").value:today.slice(0,7),spent={};
   items.forEach(i=>{if(i.type==="out"&&i.date.startsWith(mon))spent[i.cat]=(spent[i.cat]||0)+i.cents});
   $("budget").querySelector("strong").textContent=mon+" 预算";
   const list=$("budgetList");list.replaceChildren();
   Object.entries(budgets).forEach(([c,max])=>{const v=spent[c]||0,p=v/max;
-    const h=el("div",null,"line");h.append(el("span",tag(c)),el("span",p>1?"超支 "+money(v-max):(p>=.8?"快超了，":"")+"还剩 "+money(max-v),p>1?"out":""));
+    const h=el("div",null,"line");h.append(labelEl(c),el("span",p>1?"超支 "+money(v-max):(p>=.8?"快超了，":"")+"还剩 "+money(max-v),p>1?"out":""));
     const bar=el("div",null,"bar");bar.style.width=Math.min(p,1)*100+"%";bar.style.background=p>1?"var(--out)":p>=.8?"#d98a1f":"var(--in)";list.append(h,bar)});
   if(!list.children.length)list.append(el("div","还没有设置预算。"));
 }
@@ -304,7 +307,7 @@ function drawCal(list){
   if(calDay){const mine=list.filter(i=>i.date===calDay),v=sum[calDay]||{in:0,out:0};
     const head=el("div",null,"line");head.append(el("span",calDay),el("span","+"+money(v.in),"in"),el("span","-"+money(v.out),"out"));box.append(head);
     if(!mine.length)box.append(el("small","这一天没有记录。"));
-    for(const i of mine){const r=el("div",null,"line");r.append(el("span",(i.type==="tr"?`🔁 ${i.acct} → ${i.to}`:tag(i.cat))+(i.note?" "+i.note:"")),el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));tappable(r,i);box.append(r)}}
+    for(const i of mine){const r=el("div",null,"line");const what=el("span");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"");r.append(what,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type));tappable(r,i);box.append(r)}}
 }
 let statType="out";
 const COLORS=["#e8677f","#f2bd45","#55ab88","#8499e0","#86cfb4","#d9705f","#ec9a6e","#a28dd6","#c3bab5"];
@@ -354,7 +357,7 @@ function drawStats(list){
   ring.append(svg("text",{x:170,y:95,"text-anchor":"middle",class:"mute"},"总"+word),svg("text",{x:170,y:114,"text-anchor":"middle",class:"sum"},money(total)));
   s.append(el("div",word+"占比","sub"),ring,el("div",word+"类目排行","sub"));
   rank.forEach(([c,v],k)=>{
-    const row=el("div",null,"rank"),icon=el("span",ICON[c]||"✨","ri"),body=el("div"),top=el("div",null,"line"),low=el("div",null,"line");
+    const row=el("div",null,"rank"),icon=el("span",null,"ri"),body=el("div"),top=el("div",null,"line"),low=el("div",null,"line");icon.append(catPic(ICON[c]));
     const diff=v-(before[c]||0),good=t==="out"?diff<0:diff>0;
     top.append(el("span",`${c} ${pct(v)}`),el("small",diff?`比${prevName} ${diff>0?"+":"-"}${money(Math.abs(diff))}`:`和${prevName}一样`,diff?(good?"in":"out"):""));
     const bar=el("div",null,"bar");bar.style.width=v/rank[0][1]*100+"%";bar.style.background=COLORS[Math.min(k,COLORS.length-1)];
@@ -391,7 +394,7 @@ function render(){
   const l=$("list");l.replaceChildren(el("strong","明细"));
   if(!m.length)l.append(el("div",word+"没有记录。"));
   m.forEach(i=>{
-    const r=el("div",null,"item"),d=el("div");d.append(el("div",(i.type==="tr"?`🔁 ${i.acct} → ${i.to}`:tag(i.cat))+(i.note?" "+i.note:"")),el("small",i.date+(i.type!=="tr"&&!openAcct?" · "+(i.acct||"未指定账户"):"")));
+    const r=el("div",null,"item"),d=el("div"),what=el("div");what.append(...(i.type==="tr"?[`🔁 ${i.acct} → ${i.to}`]:tagParts(i.cat)),i.note?" "+i.note:"");d.append(what,el("small",i.date+(i.type!=="tr"&&!openAcct?" · "+(i.acct||"未指定账户"):"")));
     r.append(d,el("span",(i.type==="in"?"+":i.type==="out"?"-":"")+money(i.cents),i.type),el("span","›"));tappable(r,i);l.append(r)});
 }
 /* 点任意一条记录即可编辑；只覆盖改过的字段，导入记录的 id 等保持不变 */
@@ -449,7 +452,7 @@ async function start(){
       catch(x){$("loginMsg").textContent=x.code==="auth/network-request-failed"?"连不上网，请联网后再试。":"登录失败，请检查邮箱和密码。（"+x.code+"）"}};
     $("logout").onclick=()=>U.signOut(auth);
     U.onAuthStateChanged(auth,user=>{
-      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();recs=[];recOK=entriesOK=false;show(!!user);
+      stops.forEach(f=>f());stops=[];items=[];budgets={};accounts=DEFAULT_ACCTS();cats=DEFAULT_CATS();library={};recs=[];recOK=entriesOK=false;show(!!user);
       if(!user)return;
       const entries=F.collection(db,"users",user.uid,"entries"),bref=F.doc(db,"users",user.uid,"settings","budget");
       /* 离线时写入要等联网才会确认，所以这里不等待 */
@@ -461,6 +464,9 @@ async function start(){
       const cref=F.doc(db,"users",user.uid,"settings","cats");
       saveCats=()=>{F.setDoc(cref,cats).catch(fail)};
       stops.push(F.onSnapshot(cref,d=>{const c=d.data();cats=c&&c.out&&c.in?c:DEFAULT_CATS();applyCats();render()},fail));
+      const icons=F.collection(db,"users",user.uid,"icons");
+      saveIcons=list=>{for(const x of list)F.setDoc(F.doc(icons,x.id),{src:x.src}).catch(fail)};
+      stops.push(F.onSnapshot(icons,q=>{library=Object.fromEntries(q.docs.map(d=>[d.id,d.data().src]));libraryChanged()},fail));
       const rref=F.doc(db,"users",user.uid,"settings","recurring");
       saveRec=()=>{F.setDoc(rref,{list:recs}).catch(fail)};
       stops.push(F.onSnapshot(rref,d=>{recs=d.data()?.list||[];recOK=true;runRec();render()},fail));
@@ -583,7 +589,31 @@ try{const c=JSON.parse(localStorage.getItem("cats"));if(c&&Array.isArray(c.out)&
 function applyCats(){for(const t of ["out","in"]){CATS[t]=cats[t].filter(c=>!c.hidden).map(c=>c.n);cats[t].forEach(c=>ICON[c.n]=c.i)}
   const keep=$("cat").value;setType(type);if((CATS[type]||[]).includes(keep))pick(keep);drawBudgetForm()}
 function changed(){saveCats();applyCats();render()}
-function drawCatIcons(){$("catIcons").replaceChildren(...CAT_ICONS.map(v=>{const b=el("button",v);b.type="button";b.setAttribute("aria-pressed",v===newCatIcon);b.onclick=()=>{newCatIcon=v;drawCatIcons()};return b}))}
+/* 图标图库：图片只存在你自己的账本数据里，不写进代码 */
+let library={};
+const isImg=v=>String(v).startsWith("img:");
+function catPic(v){if(!isImg(v))return v||"✨";const src=library[v.slice(4)];if(!src)return "✨";const m=el("img",null,"ci");m.src=src;m.alt="";return m}
+const tagParts=c=>isImg(ICON[c])?[catPic(ICON[c])," "+c]:[tag(c)];
+const labelEl=c=>{const s=el("span");s.append(...tagParts(c));return s};
+let saveIcons=list=>{for(const x of list)library[x.id]=x.src;try{localStorage.setItem("icons",JSON.stringify(library))}catch(e){$("catMsg").textContent="手机存储空间不够，图片没有保存。"}libraryChanged()};
+function libraryChanged(){applyCats();drawCatIcons();render()}
+const shrink=file=>new Promise((ok,no)=>{const im=new Image(),url=URL.createObjectURL(file);
+  im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=144;const g=c.getContext("2d"),k=144/Math.max(im.width,im.height);g.fillStyle="#fff";g.fillRect(0,0,144,144);
+    g.drawImage(im,(144-im.width*k)/2,(144-im.height*k)/2,im.width*k,im.height*k);URL.revokeObjectURL(url);ok(c.toDataURL("image/png"))};
+  im.onerror=no;im.src=url});
+async function addPics(files){const msg=$("catMsg"),out=[],stamp=Date.now().toString(36);
+  try{for(const [k,f] of [...files].entries()){
+      if(/\.json$/i.test(f.name))for(const x of JSON.parse(await f.text()).ledgerIcons){if(/^[\w-]+$/.test(x.id)&&String(x.src).startsWith("data:image/"))out.push({id:x.id,src:x.src})}
+      else out.push({id:`u${stamp}-${k}`,src:await shrink(f)})}
+    if(!out.length)throw 0;saveIcons(out);msg.textContent=`图库添加了 ${out.length} 张图片。`}
+  catch(e){msg.textContent="这个文件读不出来，请换一张图片或图标包。"}}
+function iconChoices(box,current,choose){
+  const opt=v=>{const b=el("button");b.type="button";b.append(catPic(v));b.setAttribute("aria-label",isImg(v)?"图库图标":v);b.setAttribute("aria-pressed",v===current);b.onclick=()=>choose(v);return b};
+  const add=el("button","＋");add.type="button";add.setAttribute("aria-label","添加图片到图库");
+  const input=el("input");input.type="file";input.accept="image/*,.json,application/json";input.multiple=true;input.hidden=true;
+  add.onclick=()=>input.click();input.onchange=()=>addPics(input.files);
+  box.replaceChildren(...Object.keys(library).sort().map(id=>opt("img:"+id)),add,input,...CAT_ICONS.map(opt))}
+function drawCatIcons(){iconChoices($("catIcons"),newCatIcon,v=>{newCatIcon=v;drawCatIcons()})}
 let catPage=0,iconFor="";
 const catNow=(t,n)=>cats[t].some(c=>c.n===n)?n:(cats[t].find(c=>c.was?.includes(n))?.n??n);
 async function renameCat(t,c,input){const old=c.n,n=input.value.trim(),msg=$("catMsg");
@@ -608,14 +638,14 @@ function drawCats(){if(type==="tr")return;const t=type,list=$("catList"),shown=c
     name.onchange=()=>renameCat(t,c,name);name.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();name.blur()}};
     const btn=(text,label,fn,off)=>{const b=el("button",text);b.type="button";b.setAttribute("aria-label",label+" "+old);b.disabled=!!off;b.onclick=()=>fn(b);return b};
     const swap=step=>{const a=cats[t],x=a.indexOf(c),y=a.indexOf(shown[k+step]);[a[x],a[y]]=[a[y],a[x]];catPage=Math.floor((k+step)/6);changed()};
-    r.append(btn(c.i,"换图标",()=>{iconFor=iconFor===old?"":old;drawCats()}),name,
+    const swapIcon=btn("","换图标",()=>{iconFor=iconFor===old?"":old;drawCats()});swapIcon.append(catPic(c.i));r.append(swapIcon,name,
       btn("↑","上移",()=>swap(-1),k===0),btn("↓","下移",()=>swap(1),k===shown.length-1),
       btn("✕","移除",b=>{if(b.textContent==="✕"){b.textContent="确认";return}
         c.hidden=true;if(t==="out"&&budgets[c.n]){delete budgets[c.n];saveBudget()}changed()},shown.length===1));
     pages.lastChild.append(r)});
   list.replaceChildren(pages,nav);
   const picked=shown.find(c=>c.n===iconFor);
-  if(picked){const grid=el("div",null,"icons");grid.append(...CAT_ICONS.map(v=>{const b=el("button",v);b.type="button";b.setAttribute("aria-pressed",v===picked.i);b.onclick=()=>{picked.i=v;iconFor="";changed()};return b}));
+  if(picked){const grid=el("div",null,"icons");iconChoices(grid,picked.i,v=>{picked.i=v;iconFor="";changed()});
     list.append(el("small",`给“${picked.n}”换图标`),grid)}
   mark();pages.scrollLeft=catPage*pages.clientWidth;
   pages.onscroll=()=>{const p=Math.round(pages.scrollLeft/(pages.clientWidth||1));if(p!==catPage){catPage=p;mark()}}}
@@ -628,7 +658,6 @@ function addCat(){const n=$("newCat").value.trim(),msg=$("catMsg");if(!n||type==
 $("catManage").onclick=()=>{const open=$("catPanel").hidden;$("catPanel").hidden=!open;$("catManage").textContent=open?"✓ 完成":"✏️ 管理类目";$("catMsg").textContent="";iconFor="";if(open){catPage=0;drawCats()}};
 $("addCat").onclick=addCat;
 $("newCat").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addCat()}};
-drawCatIcons();
 function parseCSV(t){const R=[];let r=[],f="",q=false;t=t.replace(/^\uFEFF/,"");
 for(let i=0;i<t.length;i++){const c=t[i];
 if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
@@ -813,7 +842,8 @@ $("file").onchange=async e=>{try{
   for(const {id,...x} of [...all.values()])if(!have.has(id))store.add(id,x);render();$("bk").textContent="已恢复 "+a.length+" 条记录。";
 }catch(err){$("bk").textContent="恢复失败，请选择导出的备份文件。"}e.target.value=""};
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
-applyCats();render();start();
+try{Object.assign(library,JSON.parse(localStorage.getItem("icons"))||{})}catch(e){}
+drawCatIcons();applyCats();render();start();
 
 /* 手机底部标签栏 */
 function goTab(t){const m=document.querySelector("main");m.dataset.tab=t;
