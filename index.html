@@ -125,7 +125,7 @@ main[data-tab="add"] #sum>:is(.row,#month,#fy){display:none}
   <button class="primary" id="save" disabled>✏️ 记一笔</button>
   <small id="status">正在读取…</small>
 </form>
-<section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" hidden></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
+<section data-pg="import"><div class="row"><button type="button" id="csvBtn">📄 导入银行账单（CSV）</button></div><div id="csvChips" class="chips" role="group" aria-label="账单属于哪个账户"></div><select id="csvAcct" aria-label="账单属于哪个账户" style="margin-bottom:8px"></select><input type="file" id="csv" accept=".csv" hidden><small id="csvMsg">支持 Westpac、麦考瑞、Amex。</small><button type="button" class="primary" id="csvOk" hidden></button><div class="row" style="margin:12px 0 0"><button type="button" id="shotBtn">📷 识别流水截图</button></div><input type="file" id="shot" accept="image/*" multiple hidden><small id="shotMsg">先在上面选账户。图片只在本机识别，不上传。</small><div id="shotList"></div><button type="button" class="primary" id="shotOk" hidden></button><button type="button" id="shotCancel" hidden>✕ 取消</button></section>
 </div>
 <div id="colB">
 <section id="acctSection" data-pg="acct"><strong>我的账户</strong><small> 按住 ≡ 拖动排序</small><div id="acctList"></div>
@@ -372,7 +372,7 @@ function accountsUI(){
   fill($("acct"),pairs);fill($("toAcct"),pairs.map(([v,t])=>[v,"转到 "+t]));fill($("csvAcct"),pairs);fill($("balAcct"),pairs);
   const real=openAcct&&openAcct!=="__none";
   if(real){$("balAcct").value=openAcct;$("csvAcct").value=openAcct}
-  $("acctPage").hidden=!openAcct;$("acctSection").hidden=$("budget").hidden=!!openAcct;$("csvChips").hidden=!!openAcct;drawChips();$("acctSettings").hidden=!real;
+  $("acctPage").hidden=!openAcct;$("acctSection").hidden=$("budget").hidden=!!openAcct;$("csvChips").hidden=true;$("csvAcct").hidden=!!openAcct;drawChips();$("acctSettings").hidden=!real;
   const balOf=n=>{const a=accounts.find(x=>x.name===n);return a&&a.open!=null?a.open+netOf(n):null};
   if(openAcct){const bal=real?balOf(openAcct):null;$("acctTitle").replaceChildren(...(real?[iconEl(iconOf(openAcct)),document.createTextNode(" "+openAcct)]:["未指定账户"]));
     if(real)picker("editIcons",iconOf(openAcct),setIcon);
